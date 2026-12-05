@@ -70,7 +70,7 @@ jobs:
           fi
           jq -e --arg version "$RELEASE_TAG" --arg archive "$archive" '
             .projectId == 1533519 and .version == $version and .filename == $archive
-            and (.gameVersions | sort) == ["1.60.1", "12.1.5"]
+            and (.gameVersions | sort) == ["1.60.1", "12.1.7"]
             and (.gameVersionIds | unique | length) == 2
             and (.fileId | type == "number" and . > 0)
           ' "dist/$receipt" >/dev/null

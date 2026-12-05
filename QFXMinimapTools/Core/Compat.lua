@@ -39,3 +39,11 @@ function QMT.IsRetail12x()
     end
     return isRetail12xCache
 end
+
+function QMT.GetReadableFrameStrata(frame)
+    if not frame.GetFrameStrata then return nil end
+    -- Retail 12.1.7 can return a secret value that addons cannot restore.
+    local strata = frame:GetFrameStrata()
+    if issecretvalue and issecretvalue(strata) then return nil end
+    return strata
+end

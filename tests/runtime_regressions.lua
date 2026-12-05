@@ -1,8 +1,9 @@
 -- Run from the repository root: lua tests/runtime_regressions.lua
 local Q = {}
 local function noop() end
+GetBuildInfo = function() return "12.1.7", "71319", "", 120107 end
 for _, file in ipairs({
-    "Locale.lua", "Core/Utils.lua", "Core/Defaults.lua", "Modules/Minimap.lua",
+    "Locale.lua", "Core/Utils.lua", "Core/Compat.lua", "Core/Defaults.lua", "Modules/Minimap.lua",
     "Modules/FlightMode.lua", "Modules/Stats.lua", "Modules/ButtonBag.lua",
 }) do
     assert(loadfile("QFXMinimapTools/" .. file))("QFXMinimapTools", Q)
@@ -26,6 +27,23 @@ local secret = {}
 issecretvalue = function(value) return value == secret end
 nearby.GetCenter = function() return secret, secret end
 assert(not Q:IsButtonCurrentlyOnMinimap(nearby))
+
+Minimap.GetFrameStrata = function() return secret end
+Minimap.GetNumPoints = function() return 0 end
+MinimapCluster = { GetFrameStrata = function() return "LOW" end, GetNumPoints = Minimap.GetNumPoints }
+Q:CaptureOriginalMinimapState()
+assert(Q.originalMinimapState.minimap.frameStrata == nil, "skip a secret original strata")
+assert(Q.originalMinimapState.cluster.frameStrata == "LOW", "retain a readable original strata")
+Q.originalMinimapState = nil
+
+local hiddenStrataButton = { GetFrameStrata = Minimap.GetFrameStrata }
+local isOnMinimap, looksLikeButton = Q.IsButtonCurrentlyOnMinimap, Q.LooksLikeMinimapButton
+Q.IsButtonCurrentlyOnMinimap = function() return true end
+Q.LooksLikeMinimapButton = function() return true end
+Q.collectedMap = {}
+assert(not Q:CollectButton(hiddenStrataButton), "leave a button in place when its strata cannot be restored")
+Q.IsButtonCurrentlyOnMinimap, Q.LooksLikeMinimapButton = isOnMinimap, looksLikeButton
+
 local small = {
     GetSize = function() return 18, 20 end,
     SetSize = function(self, width, height) self.width, self.height = width, height end,

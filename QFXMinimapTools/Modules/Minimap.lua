@@ -87,7 +87,7 @@ function QMT:CaptureOriginalMinimapState()
             scale = Minimap.GetScale and Minimap:GetScale() or 1,
             alpha = Minimap.GetAlpha and Minimap:GetAlpha() or 1,
             clamped = Minimap.IsClampedToScreen and Minimap:IsClampedToScreen() or nil,
-            frameStrata = Minimap.GetFrameStrata and Minimap:GetFrameStrata() or nil,
+            frameStrata = QMT.GetReadableFrameStrata(Minimap),
             frameLevel = Minimap.GetFrameLevel and Minimap:GetFrameLevel() or nil,
             maskTexture = (Minimap.GetMaskTexture and SafeCall(Minimap.GetMaskTexture, Minimap)) or "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask",
         },
@@ -95,7 +95,7 @@ function QMT:CaptureOriginalMinimapState()
             points = QFXCapturePoints(MinimapCluster),
             scale = MinimapCluster.GetScale and MinimapCluster:GetScale() or 1,
             clamped = MinimapCluster.IsClampedToScreen and MinimapCluster:IsClampedToScreen() or nil,
-            frameStrata = MinimapCluster.GetFrameStrata and MinimapCluster:GetFrameStrata() or nil,
+            frameStrata = QMT.GetReadableFrameStrata(MinimapCluster),
             frameLevel = MinimapCluster.GetFrameLevel and MinimapCluster:GetFrameLevel() or nil,
         },
     }
@@ -446,7 +446,7 @@ function QMT:CaptureNativeQueueFrame(frame)
         width = frame.GetWidth and frame:GetWidth(),
         height = frame.GetHeight and frame:GetHeight(),
         alpha = frame.GetAlpha and frame:GetAlpha() or 1,
-        frameStrata = frame.GetFrameStrata and frame:GetFrameStrata() or nil,
+        frameStrata = QMT.GetReadableFrameStrata(frame),
         frameLevel = frame.GetFrameLevel and frame:GetFrameLevel() or nil,
         mouseEnabled = QFXIsMouseEnabled(frame),
     }
@@ -1923,7 +1923,7 @@ function QMT:CaptureNativeTrackingFrame()
         width = tracking.GetWidth and tracking:GetWidth(),
         height = tracking.GetHeight and tracking:GetHeight(),
         alpha = tracking.GetAlpha and tracking:GetAlpha() or 1,
-        frameStrata = tracking.GetFrameStrata and tracking:GetFrameStrata() or nil,
+        frameStrata = QMT.GetReadableFrameStrata(tracking),
         frameLevel = tracking.GetFrameLevel and tracking:GetFrameLevel() or nil,
         mouseEnabled = QFXIsMouseEnabled(tracking),
     }
@@ -2106,7 +2106,9 @@ function QMT:ApplyTrackingButtonPosition(force)
         SafeCall(tracking.SetParent, tracking, Minimap)
         SafeCall(tracking.ClearAllPoints, tracking)
         SafeCall(tracking.SetPoint, tracking, "TOPRIGHT", Minimap, "TOPRIGHT", 4, 4)
-        if tracking.SetFrameStrata then SafeCall(tracking.SetFrameStrata, tracking, "HIGH") end
+        if tracking.SetFrameStrata and self.trackingFrameOriginal.frameStrata then
+            SafeCall(tracking.SetFrameStrata, tracking, "HIGH")
+        end
         if tracking.SetFrameLevel and Minimap.GetFrameLevel then
             SafeCall(tracking.SetFrameLevel, tracking, (Minimap:GetFrameLevel() or 0) + 39)
         end
@@ -2175,7 +2177,7 @@ function QMT:CaptureNativeDifficultyFrame(frame)
         points = QFXCapturePoints(frame),
         scale = frame.GetScale and frame:GetScale() or 1,
         alpha = frame.GetAlpha and frame:GetAlpha() or 1,
-        frameStrata = frame.GetFrameStrata and frame:GetFrameStrata() or nil,
+        frameStrata = QMT.GetReadableFrameStrata(frame),
         frameLevel = frame.GetFrameLevel and frame:GetFrameLevel() or nil,
         mouseEnabled = QFXIsMouseEnabled(frame),
     }
@@ -2251,7 +2253,7 @@ function QMT:ApplyDifficultyFramePosition(force)
         if frame.EnableMouse and original and original.mouseEnabled ~= nil then
             SafeCall(frame.EnableMouse, frame, original.mouseEnabled)
         end
-        if frame.SetFrameStrata then SafeCall(frame.SetFrameStrata, frame, "HIGH") end
+        if frame.SetFrameStrata and original.frameStrata then SafeCall(frame.SetFrameStrata, frame, "HIGH") end
         if frame.SetFrameLevel and Minimap.GetFrameLevel then SafeCall(frame.SetFrameLevel, frame, (Minimap:GetFrameLevel() or 0) + 40) end
         self:StripIconBackgroundAndBorder(frame)
         if flightActive then SafeCall(self.SetFrameFlightSuppressed, self, frame, true) end
@@ -2271,7 +2273,7 @@ function QMT:CaptureExpansionLandingPageButton(btn)
         points = QFXCapturePoints(btn),
         scale = btn.GetScale and btn:GetScale() or 1,
         alpha = btn.GetAlpha and btn:GetAlpha() or 1,
-        frameStrata = btn.GetFrameStrata and btn:GetFrameStrata() or nil,
+        frameStrata = QMT.GetReadableFrameStrata(btn),
         frameLevel = btn.GetFrameLevel and btn:GetFrameLevel() or nil,
         mouseEnabled = QFXIsMouseEnabled(btn),
     }
@@ -2321,7 +2323,9 @@ function QMT:ApplyExpansionLandingPageButtonPosition(force)
     SafeCall(btn.SetPoint, btn, "BOTTOMLEFT", Minimap, "BOTTOMLEFT", 2, 2)
     if btn.SetScale then SafeCall(btn.SetScale, btn, 0.75) end
     if btn.SetAlpha then SafeCall(btn.SetAlpha, btn, 1) end
-    if btn.SetFrameStrata then SafeCall(btn.SetFrameStrata, btn, "HIGH") end
+    if btn.SetFrameStrata and self.expansionLandingButtonOriginal.frameStrata then
+        SafeCall(btn.SetFrameStrata, btn, "HIGH")
+    end
     if btn.SetFrameLevel and Minimap.GetFrameLevel then SafeCall(btn.SetFrameLevel, btn, (Minimap:GetFrameLevel() or 0) + 41) end
     self:StripIconBackgroundAndBorder(btn)
     if flightActive then SafeCall(self.SetFrameFlightSuppressed, self, btn, true) end
@@ -2424,7 +2428,7 @@ function QMT:EnsureMinimapMover()
     local mover = CreateFrame("Frame", "QFXMinimapToolsMover", Minimap)
     mover:SetAllPoints(Minimap)
     mover:SetHitRectInsets(-4, -4, -4, -4)
-    mover:SetFrameStrata(Minimap:GetFrameStrata() or "MEDIUM")
+    -- Leave strata inherited from Minimap so the mover follows its parent.
     mover:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 50)
     mover:EnableMouse(false)
     mover:SetMovable(false)
@@ -2439,7 +2443,6 @@ function QMT:ApplyMinimapMoveMode()
     if not mover then return end
     local unlocked = self.db.minimap.enabled and not self.db.minimap.locked and not self.flightModeActive
 
-    mover:SetFrameStrata(Minimap:GetFrameStrata() or "MEDIUM")
     mover:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 50)
     mover:EnableMouse(unlocked)
     mover:SetMovable(unlocked)

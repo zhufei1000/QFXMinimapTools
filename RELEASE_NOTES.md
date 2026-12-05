@@ -1,18 +1,14 @@
-# QFXMinimapTools 1.0.76
+# QFXMinimapTools 1.0.77
 
-- Fix duplicate mail and crafting order icons when the clock text is hidden.
-- Fix duplicate calendar buttons on the round minimap.
-- Keep the Retail crafting order window visible when opened.
-- Compatible with Retail 12.1.5 and WoW Forever 1.60.1.
+- Support Retail 12.1.7 and WoW Forever 1.60.1.
+- Handle Retail's frame strata restrictions when moving the minimap or collecting and restoring buttons.
 
 简体中文
 
-- 修复关闭时间文字后，原生邮件和制造订单图标与 QFX 图标同时显示的问题。
-- 修复圆形小地图重复显示日历的问题。
-- 修复正式服制造订单窗口可能被误隐藏的问题。
+- 支持正式服 12.1.7 和魔兽世界无限 1.60.1。
+- 适配正式服的框体层叠限制，涵盖小地图拖动以及按钮收纳与还原。
 
 繁體中文
 
-- 修正關閉時間文字後，原生郵件和製造訂單圖示與 QFX 圖示同時顯示的問題。
-- 修正圓形小地圖重複顯示行事曆的問題。
-- 修正正式服製造訂單視窗可能被誤隱藏的問題。
+- 支援正式服 12.1.7 和魔獸世界無限 1.60.1。
+- 因應正式服的框體層疊限制，涵蓋小地圖拖曳以及按鈕收納與還原。

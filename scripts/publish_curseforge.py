@@ -10,7 +10,7 @@ import urllib.request
 import uuid
 import zipfile
 
-DEFAULT_GAME_VERSIONS = ('12.1.5', '1.60.1')
+DEFAULT_GAME_VERSIONS = ('12.1.7', '1.60.1')
 
 def build(args):
     root = Path(args.addon_root).resolve()
@@ -87,7 +87,7 @@ def main():
     parser.add_argument('--project-id', required=True, type=int)
     parser.add_argument('--expected-version')
     parser.add_argument('--game-version', action='append',
-                        help='WoW version to tag, repeatable (default: 12.1.5 and 1.60.1)')
+                        help=f'WoW version to tag, repeatable (default: {" and ".join(DEFAULT_GAME_VERSIONS)})')
     parser.add_argument('--notes', default='RELEASE_NOTES.md')
     parser.add_argument('--output', default='dist')
     parser.add_argument('--upload', action='store_true')

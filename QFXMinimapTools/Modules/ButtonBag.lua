@@ -493,6 +493,8 @@ function QMT:CollectButton(button)
     local name = FrameName(button)
     local exclude = self:GetExcludeTable()
     if name and exclude[name] then return false end
+    local frameStrata = QMT.GetReadableFrameStrata(button)
+    if not frameStrata then return false end
     self:RememberButtonName(name)
     -- Frame names are stable after creation. Cache it so repeated sorting and
     -- layout passes do not call GetName() through the C API for every compare.
@@ -506,7 +508,7 @@ function QMT:CollectButton(button)
         width = hitInfo and hitInfo.width,
         height = hitInfo and hitInfo.height,
         hitInsets = hitInfo and hitInfo.hitInsets,
-        frameStrata = button.GetFrameStrata and button:GetFrameStrata() or nil,
+        frameStrata = frameStrata,
         frameLevel = button.GetFrameLevel and button:GetFrameLevel() or nil,
         ignoreParentScale = button.IsIgnoringParentScale and SafeCall(button.IsIgnoringParentScale, button) or nil,
         mouseEnabled = IsMouseEnabled(button),
