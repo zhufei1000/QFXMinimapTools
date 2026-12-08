@@ -1,4 +1,5 @@
 -- Run from the repository root: lua tests/runtime_regressions.lua
+unpack = unpack or table.unpack
 local Q = {}
 local function noop() end
 GetBuildInfo = function() return "12.1.7", "71319", "", 120107 end
@@ -143,6 +144,46 @@ assert(iconUpdates == 2)
 
 local combat, airborne = false, false
 InCombatLockdown = function() return combat end
+
+local landingButton = mockIndicator(true)
+landingButton.parent = MinimapCluster
+landingButton.points = { TOPLEFT = {"TOPLEFT", MinimapCluster, "TOPLEFT", 12, -153} }
+function landingButton:GetParent() return self.parent end
+function landingButton:SetParent(parent) self.parent = parent end
+function landingButton:GetNumPoints() return self.points.TOPLEFT and 1 or 0 end
+function landingButton:GetPoint() return unpack(self.points.TOPLEFT) end
+function landingButton:ClearAllPoints() self.points = {} end
+function landingButton:SetPoint(point, ...) self.points[point] = {point, ...} end
+function landingButton:SetLandingPageIconOffset(x, y)
+    self:SetPoint("TOPLEFT", self.parent, "TOPLEFT", x, y)
+end
+ExpansionLandingPageMinimapButton = landingButton
+local previousHook = hooksecurefunc
+hooksecurefunc = function(frame, method, callback)
+    local original = frame[method]
+    frame[method] = function(self, ...)
+        original(self, ...)
+        callback(self, ...)
+    end
+end
+Q:ApplyExpansionLandingPageButtonPosition(true)
+landingButton:SetLandingPageIconOffset(12, -153)
+assert(landingButton:GetParent() == Minimap and landingButton.points.BOTTOMLEFT and not landingButton.points.TOPLEFT,
+    "a Blizzard icon refresh on an already-visible button must preserve the square minimap's bottom-left anchor")
+combat = true
+landingButton:SetLandingPageIconOffset(12, -153)
+assert(Q.pendingMinimapSettings and landingButton.points.TOPLEFT, "defer repair until combat ends")
+combat = false
+Q:ApplyExpansionLandingPageButtonPosition(true)
+assert(landingButton.points.BOTTOMLEFT and not landingButton.points.TOPLEFT)
+Q.db.minimap.square = false
+Q:ApplyExpansionLandingPageButtonPosition(true)
+landingButton:SetLandingPageIconOffset(15, -150)
+assert(not landingButton.points.BOTTOMLEFT and landingButton.points.TOPLEFT[4] == 15,
+    "round minimap mode must use Blizzard's position")
+Q.db.minimap.square, Q.pendingMinimapSettings = true, nil
+ExpansionLandingPageMinimapButton, hooksecurefunc = nil, previousHook
+
 local function move(self, point)
     assert(not combat, "attempted to move a protected minimap in combat")
     self.anchor = point

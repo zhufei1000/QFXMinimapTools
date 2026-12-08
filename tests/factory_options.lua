@@ -247,6 +247,14 @@ local frameCount, refreshCount = #frames, #W._refresh
 Q:ToggleOptions(); assert(Q.optionsFrame == f and f:IsShown() and loads == 1)
 assert(#frames == frameCount and #W._refresh == refreshCount, "reopening must reuse all controls")
 nav("indicators")
+local barToggle = find(f.pages.indicators, Q.L.TOP_BAR)._leftRegion._control
+local anchorSelector = find(f.pages.indicators, Q.L.INDICATOR_ANCHOR)._leftRegion._control
+local directionSelector = find(f.pages.indicators, Q.L.INDICATOR_DIRECTION)._leftRegion._control
+assert(not Q.db.minimap.topBar)
+barToggle:Click()
+assert(Q.db.minimap.topBar and anchorSelector:GetAlpha() == .35 and directionSelector:GetAlpha() == .35)
+barToggle:Click()
+assert(not Q.db.minimap.topBar and anchorSelector:GetAlpha() == 1 and directionSelector:GetAlpha() == 1)
 local weightSelector = find(f.pages.indicators, Q.L.INDICATOR_WEIGHT)._leftRegion._control
 for weight = 0, 3 do
     weightSelector._openMenu()

@@ -33,13 +33,22 @@ function QMT:CreateStatFrame(key)
     self.statFrames = self.statFrames or {}
     local info = statDefaults[key]
     local frame = CreateFrame("Frame", "QFXMinimapTools_" .. key, Minimap or UIParent)
-    frame:SetFrameStrata("HIGH")
-    if Minimap and Minimap.GetFrameLevel and frame.SetFrameLevel then
-        frame:SetFrameLevel((Minimap:GetFrameLevel() or 0) + 25)
+    local locationMap = key == "location" and Minimap
+    if not locationMap then
+        frame:SetFrameStrata("HIGH")
+        if Minimap and Minimap.GetFrameLevel and frame.SetFrameLevel then
+            frame:SetFrameLevel((Minimap:GetFrameLevel() or 0) + 25)
+        end
     end
     frame:SetSize(40, 14)
     frame:Hide()
-    frame.Text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- Native minimap indicators draw on the map itself, below child frames.
+    frame.Text = (locationMap or frame):CreateFontString(nil, locationMap and "BACKGROUND" or "OVERLAY", "GameFontHighlightSmall")
+    if locationMap then
+        frame.Text:Hide()
+        frame:SetScript("OnShow", function(owner) owner.Text:Show() end)
+        frame:SetScript("OnHide", function(owner) owner.Text:Hide() end)
+    end
     frame.Text:SetPoint(info.point, frame, info.point, 0, 0)
     frame.Text:SetJustifyH(JustifyFromPoint(info.point))
     frame.Text:SetWordWrap(false)
@@ -52,7 +61,7 @@ function QMT:CreateStatFrame(key)
         frame.CalendarBang:SetPoint("LEFT", frame.Text, "RIGHT", 3, 0)
         frame.CalendarBang:Hide()
     end
-    frame:EnableMouse(true)
+    frame:EnableMouse(key ~= "location")
     frame:SetScript("OnEnter", function(self)
         if key == "system" then
             QMT:ShowSystemTooltip(self)
@@ -130,6 +139,35 @@ function QMT:PlaceStatFrame(key)
     local info = statDefaults[key]
     local x, y = info.x, info.y
     frame:ClearAllPoints()
+    local bar = self.topBar
+    if bar and bar:IsShown() and (key == "location" or key == "difficulty") then
+        if key == "location" then
+            if not frame.topBar then
+                frame.Text:SetParent(bar)
+                frame.Text:SetDrawLayer("OVERLAY")
+            end
+            frame.topBar = bar
+            frame:SetPoint("CENTER", bar, "CENTER")
+            self:ApplyTextStyle(frame, "CENTER")
+            self:UpdateTopBarTitleWidth()
+        else
+            frame.topBar = bar
+            frame:SetPoint("RIGHT", bar, "RIGHT", -bar.padding / frame:GetScale(), 0)
+            self:ApplyTextStyle(frame, "CENTER")
+        end
+        return
+    end
+    if frame.topBar then
+        if key == "location" then
+            frame.Text:SetParent(Minimap)
+            frame.Text:SetDrawLayer("BACKGROUND")
+            frame.Text:SetWidth(0)
+            frame.topBarTextWidth = nil
+        else
+            frame:SetScale(1)
+        end
+        frame.topBar = nil
+    end
     frame:SetPoint(info.point, Minimap, info.rel, x, y)
     if key == "difficulty" then
         self:ApplyTextStyle(frame, "CENTER")
@@ -516,6 +554,16 @@ function QMT:UpdateOneStat(key)
     end
     if key == "difficulty" then
         local w = math.max(24, textW + 8)
+        if frame.topBar then
+            local scale = math.min(1, self:GetTopBarSideWidth() / w)
+            if frame:GetScale() ~= scale then
+                frame:SetScale(scale)
+                frame:ClearAllPoints()
+                frame:SetPoint("RIGHT", frame.topBar, "RIGHT", -frame.topBar.padding / scale, 0)
+            end
+            frame.topBar.difficultyTextWidth = enabled and text ~= "" and w * scale or 0
+            self:UpdateTopBarTitleWidth()
+        end
         if frame.__qfxStatW ~= w or frame.__qfxStatH ~= 24 then
             frame:SetSize(w, 24)
             frame.__qfxStatW, frame.__qfxStatH = w, 24

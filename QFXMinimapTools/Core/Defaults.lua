@@ -33,6 +33,7 @@ local defaults = {
         flightCenterOnlyGathering = true,
         snapX = -9,
         snapY = -9,
+        topBar = false,
         indicatorDirection = "DOWN",
         indicatorAnchor = "Q",
         indicatorLayer = "OUTSIDE",

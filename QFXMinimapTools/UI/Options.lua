@@ -182,8 +182,12 @@ local function AddBagPage(f, page)
 end
 
 local function AddIndicatorPage(f, page)
-    local s = UI.CreateSection(page, L.MAP_COMPONENTS, 12, -12, 552, 470, L.MAP_COMPONENTS_DESC)
+    local s = UI.CreateSection(page, L.MAP_COMPONENTS, 12, -12, 552, 500, L.MAP_COMPONENTS_DESC)
     local y = s.contentTop or -58
+    MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.TOP_BAR, 18, y,
+        function() return QMT.db.minimap.topBar end,
+        function(value) QMT.db.minimap.topBar = value end, 230, nil, L.TOP_BAR_TIP)
+    y = y - 32
     local anchorOptions = {
         {key = "Q", label = L.INDICATOR_ANCHOR_Q},
         {key = "TOPLEFT", label = L.INDICATOR_ANCHOR_TOPLEFT},
@@ -200,7 +204,7 @@ local function AddIndicatorPage(f, page)
         {key = "OUTSIDE", label = L.INDICATOR_LAYER_OUTSIDE},
         {key = "INSIDE", label = L.INDICATOR_LAYER_INSIDE},
     }
-    f.indicatorAnchorDropdown = MakeControl(f, "minimapDependentControls", UI.CreateDropdown, s, L.INDICATOR_ANCHOR, 18, y, 60, 130, anchorOptions,
+    f.indicatorAnchorDropdown = MakeControl(f, "indicatorPositionControls", UI.CreateDropdown, s, L.INDICATOR_ANCHOR, 18, y, 60, 130, anchorOptions,
         function() return QMT:GetIndicatorAnchorLabel() end,
         function(key) QMT.db.minimap.indicatorAnchor = key end,
         function() QMT:LayoutIndicatorColumn(); QMT:RefreshOptionsControlState(); QMT:RequestSmartTopRightSnap() end,
@@ -211,7 +215,7 @@ local function AddIndicatorPage(f, page)
         function() QMT:LayoutIndicatorColumn(); QMT:RequestSmartTopRightSnap() end,
         L.INDICATOR_LAYER_TIP)
     y = y - 52
-    f.indicatorDirectionDropdown = MakeControl(f, "minimapDependentControls", UI.CreateDropdown, s, L.INDICATOR_DIRECTION, 18, y, 132, 170, {
+    f.indicatorDirectionDropdown = MakeControl(f, "indicatorPositionControls", UI.CreateDropdown, s, L.INDICATOR_DIRECTION, 18, y, 132, 170, {
         {key = "UP", label = L.INDICATOR_UP},
         {key = "DOWN", label = L.INDICATOR_DOWN},
         {key = "LEFT", label = L.INDICATOR_LEFT},
@@ -353,12 +357,14 @@ function QMT:RefreshOptionsControlState()
     local minimapEnabled = db.minimap and db.minimap.enabled == true
     local flightEnabled = minimapEnabled and db.minimap and db.minimap.flightCenter == true
     local borderEnabled = minimapEnabled and db.minimap and db.minimap.borderEnabled ~= false
-    local indicatorLayerEnabled = minimapEnabled and db.minimap and (db.minimap.indicatorAnchor or "Q") ~= "Q"
+    local manualIndicators = minimapEnabled and not db.minimap.topBar
+    local indicatorLayerEnabled = manualIndicators and (db.minimap.indicatorAnchor or "Q") ~= "Q"
     local bagEnabled = db.bag and db.bag.enabled == true
     UI.SetControlsEnabled(f.minimapDependentControls, minimapEnabled)
     UI.SetControlsEnabled(f.flightDependentControls, flightEnabled)
     UI.SetControlsEnabled(f.borderDependentControls, borderEnabled)
     UI.SetControlsEnabled(f.indicatorLayerControls, indicatorLayerEnabled)
+    UI.SetControlsEnabled(f.indicatorPositionControls, manualIndicators)
     UI.SetControlsEnabled(f.bagDependentControls, bagEnabled)
     if f.pinnedButtonsDropdown then f.pinnedButtonsDropdown:SetText(GetPinnedButtonsSummary()) end
     UI.SetControlsEnabled(f.indicatorCustomControls, minimapEnabled and db.minimap.indicatorColorMode ~= "CLASS")
@@ -565,7 +571,8 @@ function QMT:BuildManagerPage(key, page, context, layout)
         for _, entry in ipairs({{"minimapDependentControls",not QMT.db.minimap.enabled},
             {"flightDependentControls",not QMT.db.minimap.enabled or not QMT.db.minimap.flightCenter},
             {"borderDependentControls",not QMT.db.minimap.enabled or QMT.db.minimap.borderEnabled == false},
-            {"indicatorLayerControls",not QMT.db.minimap.enabled or (QMT.db.minimap.indicatorAnchor or "Q") == "Q"},
+            {"indicatorPositionControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar},
+            {"indicatorLayerControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar or (QMT.db.minimap.indicatorAnchor or "Q") == "Q"},
             {"bagDependentControls",not QMT.db.bag.enabled},
             {"indicatorCustomControls",not QMT.db.minimap.enabled or QMT.db.minimap.indicatorColorMode == "CLASS"}}) do
             if entry[2] then for _, item in ipairs(controls[entry[1]] or {}) do if item==control then return true end end end

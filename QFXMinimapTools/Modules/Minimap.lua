@@ -244,6 +244,12 @@ local function QFXShouldHideNativeCalendar(frame)
     return frame == _G.GameTimeFrame and QMT:ShouldUseCustomCalendarIndicator()
 end
 
+local function ShouldHideTopBarZone(frame)
+    return QMT.db and QMT.db.minimap.enabled and QMT.db.minimap.topBar
+        and (frame == _G.MinimapZoneTextButton or frame == _G.MinimapZoneText
+            or (MinimapCluster and frame == MinimapCluster.ZoneTextButton))
+end
+
 function QMT:CaptureNativeMinimapControls()
     if self.nativeMinimapControlsCaptured then return end
     self.nativeMinimapControlsCaptured = true
@@ -260,7 +266,7 @@ function QMT:CaptureNativeMinimapControls()
             obj:HookScript("OnShow", function(frame)
                 if QMT.IsOutdoorFlightCenterActive and QMT:IsOutdoorFlightCenterActive() then
                     SafeCall(QMT.SetFrameFlightSuppressed, QMT, frame, true)
-                elseif (QMT:ShouldCleanSquareMinimap() or QFXShouldHideNativeCalendar(frame)) and frame.Hide then
+                elseif (QMT:ShouldCleanSquareMinimap() or QFXShouldHideNativeCalendar(frame) or ShouldHideTopBarZone(frame)) and frame.Hide then
                     frame:Hide()
                 end
             end)
@@ -301,7 +307,7 @@ function QMT:SetNativeMinimapControlsHidden(hidden)
     self:CaptureNativeMinimapControls()
     for obj, info in pairs(self.nativeMinimapControls or {}) do
         if obj then
-            if hidden or QFXShouldHideNativeCalendar(obj) then
+            if hidden or QFXShouldHideNativeCalendar(obj) or ShouldHideTopBarZone(obj) then
                 if obj.SetAlpha then obj:SetAlpha(0) end
                 if obj.Hide then obj:Hide() end
             else
@@ -314,6 +320,79 @@ function QMT:SetNativeMinimapControlsHidden(hidden)
                 end
             end
         end
+    end
+end
+
+local TOP_BAR_HEIGHT, TOP_BAR_PAD = 28, 4
+
+function QMT:GetTopBarSideWidth()
+    -- Keep at least 30% of the bar for a title centered on the map.
+    return math.max(1, Minimap:GetWidth() * 0.35 - 2 * TOP_BAR_PAD)
+end
+
+local function ApplyTopBarStyle(bar, style)
+    local r, g, b = 0, 0, 0
+    if style then r, g, b = style.r, style.g, style.b end
+
+    -- Keep the header dark for text contrast, even with bright class colors.
+    bar.fill:SetColorTexture(0.065 + r * 0.11, 0.075 + g * 0.11, 0.09 + b * 0.11, 0.97)
+    if bar.fill.SetGradient and CreateColor then
+        bar.fill:SetGradient("VERTICAL",
+            CreateColor(0.035 + r * 0.06, 0.045 + g * 0.06, 0.055 + b * 0.06, 0.98),
+            CreateColor(0.085 + r * 0.13, 0.10 + g * 0.13, 0.12 + b * 0.13, 0.96))
+    end
+    bar.divider:SetColorTexture(0.24 + r * 0.42, 0.27 + g * 0.42, 0.31 + b * 0.42, 0.8)
+end
+
+function QMT:UpdateTopBar()
+    local db = self.db and self.db.minimap
+    local enabled = db ~= nil and db.enabled == true and db.topBar == true
+        and Minimap ~= nil and not self.flightModeActive
+    local shown = self.topBar ~= nil and self.topBar:IsShown()
+    if enabled == shown then return false end
+    if InCombatLockdown and InCombatLockdown() then
+        self.pendingMinimapSettings = true
+        return false
+    end
+    if not enabled then
+        self.topBar:Hide()
+        self:UpdateSquareBorderPosition()
+        return true
+    end
+    if not self.topBar then
+        local bar = CreateFrame("Frame", "QFXMinimapToolsTopBar", Minimap)
+        bar.padding = TOP_BAR_PAD
+        bar:Hide()
+        bar:SetPoint("BOTTOMLEFT", Minimap, "TOPLEFT", 0, 0)
+        bar:SetPoint("BOTTOMRIGHT", Minimap, "TOPRIGHT", 0, 0)
+        bar:SetHeight(TOP_BAR_HEIGHT)
+        bar:SetFrameStrata("HIGH")
+        bar:SetFrameLevel((Minimap:GetFrameLevel() or 0) + 20)
+        bar:EnableMouse(false)
+        bar.fill = bar:CreateTexture(nil, "BACKGROUND")
+        bar.fill:SetAllPoints()
+        bar.divider = bar:CreateTexture(nil, "BORDER")
+        bar.divider:SetPoint("BOTTOMLEFT")
+        bar.divider:SetPoint("BOTTOMRIGHT")
+        bar.divider:SetHeight(1)
+        self.topBar = bar
+        bar:SetScript("OnSizeChanged", function() QMT:RequestAttachedElementRefresh(true) end)
+    end
+    ApplyTopBarStyle(self.topBar, db.borderEnabled ~= false and self:GetBorderStyle() or nil)
+    self.topBar:Show()
+    self:UpdateSquareBorderPosition()
+    return true
+end
+
+function QMT:UpdateTopBarTitleWidth()
+    local bar = self.topBar
+    local location = self.statFrames and self.statFrames.location
+    if not bar or not bar:IsShown() or not location or location.topBar ~= bar then return end
+    local inset = math.max(bar.iconWidth or 0, bar.badgeWidth or 0, bar.difficultyTextWidth or 0)
+    local width = math.max(1, Minimap:GetWidth() - 2 * (inset + TOP_BAR_PAD * 2))
+    if location.topBarTextWidth ~= width then
+        location.Text:SetWidth(width)
+        location.topBarTextWidth = width
     end
 end
 
@@ -346,27 +425,30 @@ function QMT:UpdateSquareBorderPosition()
             self.squareBorder:SetFrameLevel(math.max(0, (Minimap:GetFrameLevel() or 1) - 1))
         end
         self.squareBorder:ClearAllPoints()
-        self.squareBorder:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -3, 3)
+        local top = self.topBar and self.topBar:IsShown() and self.topBar or Minimap
+        self.squareBorder:SetPoint("TOPLEFT", top, "TOPLEFT", -3, 3)
         self.squareBorder:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 3, -3)
     end
 end
 
-function QMT:RefreshMinimapAttachedElements(updateStats, layoutBag)
-    SafeCall(self.ApplyQueueStatusButtonPosition, self)
-    SafeCall(self.ApplyMailFramePosition, self)
-    SafeCall(self.ApplyTrackingButtonPosition, self)
-    SafeCall(self.ApplyDifficultyFramePosition, self)
-    SafeCall(self.ApplyExpansionLandingPageButtonPosition, self)
+function QMT:RefreshMinimapAttachedElements(updateStats, layoutBag, force)
+    local topBarChanged = self:UpdateTopBar()
+    SafeCall(self.ApplyQueueStatusButtonPosition, self, force)
+    SafeCall(self.ApplyMailFramePosition, self, force)
+    SafeCall(self.ApplyTrackingButtonPosition, self, force)
+    SafeCall(self.ApplyDifficultyFramePosition, self, force)
+    SafeCall(self.ApplyExpansionLandingPageButtonPosition, self, force)
     SafeCall(self.UpdateUtilityRow, self)
     if self.ApplyNativeControlSkin then SafeCall(self.ApplyNativeControlSkin, self) end
     SafeCall(self.PlaceBagButton, self)
+    SafeCall(self.LayoutIndicatorColumn, self)
     if self.statFrames then
         if self.PlaceAllStatFrames then
             SafeCall(self.PlaceAllStatFrames, self)
         else
             for key in pairs(self.statFrames) do SafeCall(self.PlaceStatFrame, self, key) end
         end
-        if updateStats then SafeCall(self.UpdateAllStats, self) end
+        if updateStats or topBarChanged then SafeCall(self.UpdateAllStats, self) end
     end
     if layoutBag and self.bagFrame and (self.bagFrame:IsShown() or self.bagPinExtent) then SafeCall(self.LayoutBag, self) end
     if self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive() and self.HideOutdoorFlightMinimapControls then
@@ -1010,7 +1092,7 @@ end
 
 function QMT:GetIndicatorSnapInset()
     local db = self.db and self.db.minimap
-    if not db then return 0 end
+    if not db or db.topBar then return 0 end
     local anchor = self:GetIndicatorAnchor()
     if anchor == "Q" then return 0 end
     local normal = QFX_INDICATOR_ANCHORS[anchor]
@@ -1242,14 +1324,16 @@ function QMT:LayoutIndicatorColumn(force)
     local pinTail = q and anchor == "Q" and self.bagPinTails and self.bagPinTails[direction] or nil
     local mapW = Minimap.GetWidth and Minimap:GetWidth() or 0
     local mapH = Minimap.GetHeight and Minimap:GetHeight() or 0
+    local bar = self.topBar and self.topBar:IsShown() and self.topBar
     local border = 0
     if minimapDB.square and minimapDB.borderEnabled ~= false then
         border = tonumber(minimapDB.borderSize) or 3
     end
-    local shownMask, sizeSum = 0, 0
+    local shownMask, sizeSum, count = 0, 0, 0
     for index, key in ipairs(QFX_INDICATOR_ORDER) do
         local btn = self.indicatorButtons[key]
         if btn and btn:IsShown() then
+            count = count + 1
             shownMask = shownMask + QFX_INDICATOR_MASK[index]
             sizeSum = sizeSum + (btn.GetWidth and btn:GetWidth() or 0)
                 + (btn.GetHeight and btn:GetHeight() or 0)
@@ -1260,7 +1344,7 @@ function QMT:LayoutIndicatorColumn(force)
     -- any layout input. Skip the anchoring work and, more importantly, the old
     -- per-icon region scan that allocated strings on every layout pass.
     local state = self.indicatorLayoutState
-    if not force and state and state.direction == direction and state.spacing == spacing
+    if not force and state and state.bar == bar and state.direction == direction and state.spacing == spacing
         and state.level == level and state.anchor == anchor and state.layer == layer
         and state.iconSize == iconSize and state.q == q and state.pinTail == pinTail
         and state.mapW == mapW and state.mapH == mapH and state.border == border
@@ -1268,19 +1352,50 @@ function QMT:LayoutIndicatorColumn(force)
         return
     end
     local newState = {
-        direction = direction, spacing = spacing, level = level, anchor = anchor,
+        bar = bar, direction = direction, spacing = spacing, level = level, anchor = anchor,
         layer = layer, iconSize = iconSize, q = q, pinTail = pinTail,
         mapW = mapW, mapH = mapH, border = border,
         shownMask = shownMask, sizeSum = sizeSum,
     }
 
     local function Place(btn, relativeTo, relativePoint, x, y, point)
-        btn:SetParent(Minimap)
+        btn:SetParent(bar or Minimap)
         btn:SetFrameStrata("HIGH")
         btn:SetFrameLevel(level)
         btn:SetHitRectInsets(-3, -3, -3, -3)
         btn:ClearAllPoints()
         btn:SetPoint(point or "CENTER", relativeTo, relativePoint, x, y)
+    end
+
+    if bar then
+        local available = self:GetTopBarSideWidth()
+        local scale = math.min(1, available / math.max(1, count * iconSize), (TOP_BAR_HEIGHT - 4) / iconSize)
+        local gap = math.min(spacing, math.max(0, available - count * iconSize * scale) / math.max(1, count - 1))
+        local x = TOP_BAR_PAD / scale
+        for _, key in ipairs(QFX_INDICATOR_ORDER) do
+            local btn = self.indicatorButtons[key]
+            if btn and btn:IsShown() then
+                btn:SetScale(scale)
+                btn.topBarScale = scale
+                Place(btn, bar, "LEFT", x, 0, "LEFT")
+                x = x + iconSize + gap / scale
+            end
+        end
+        bar.iconWidth = count * iconSize * scale + math.max(0, count - 1) * gap
+        self:UpdateTopBarTitleWidth()
+        self.indicatorLayoutState = newState
+        return
+    end
+
+    -- Release hidden notifications too, so later events can show them in the
+    -- regular layout without inheriting the header's parent or scale.
+    for _, btn in pairs(self.indicatorButtons) do
+        if btn.topBarScale then
+            btn:SetParent(Minimap)
+            btn:SetScale(1)
+            btn:ClearAllPoints()
+            btn.topBarScale = nil
+        end
     end
 
     if anchor == "Q" then
@@ -1902,7 +2017,7 @@ function QMT:ShouldUseNativeTrackingCorner()
     return self.db
         and self.db.minimap
         and self.db.minimap.enabled
-        and self.db.minimap.square
+        and (self.db.minimap.square or self.db.minimap.topBar)
         and Minimap
 end
 
@@ -2139,7 +2254,8 @@ function QMT:ApplyTrackingButtonPosition(force)
 end
 
 function QMT:ShouldUseNativeDifficultyFrame()
-    return self.db and self.db.minimap and self.db.minimap.enabled and self.db.minimap.square and Minimap
+    return self.db and self.db.minimap and self.db.minimap.enabled
+        and (self.db.minimap.square or self.db.minimap.topBar) and Minimap
 end
 
 function QMT:HasNativeDifficultyFrame()
@@ -2198,13 +2314,24 @@ end
 
 function QMT:ApplyDifficultyFramePosition(force)
     local frames = self:GetNativeDifficultyFrames()
-    if not frames or #frames == 0 then return end
+    local bar = self.topBar and self.topBar:IsShown() and self.topBar
+    if bar and (not self.db.display.difficulty or #frames == 0) then
+        bar.badgeWidth = 0
+        self:UpdateTopBarTitleWidth()
+    end
+    if #frames == 0 then return end
+    if InCombatLockdown and InCombatLockdown() then
+        self.pendingMinimapSettings = true
+        return
+    end
     local flightActive = self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive()
     local showDifficulty = self.db and self.db.display and self.db.display.difficulty == true
     local native = self:ShouldUseNativeDifficultyFrame()
     local level = Minimap and Minimap.GetFrameLevel and Minimap:GetFrameLevel() or 0
     local state = self.difficultyLayoutState
+    local mapWidth = bar and Minimap:GetWidth()
     if not force and state and state.show == showDifficulty and state.native == native
+        and state.bar == bar and state.mapWidth == mapWidth
         and state.flight == flightActive and state.frames == frames and state.level == level then
         return
     end
@@ -2225,7 +2352,7 @@ function QMT:ApplyDifficultyFramePosition(force)
                 frame.QFXMinimapToolsDifficultyHooked = true
             end
         end
-        self.difficultyLayoutState = {show = false, native = native, flight = flightActive, frames = frames, level = level}
+        self.difficultyLayoutState = {show = false, native = native, flight = flightActive, frames = frames, level = level, bar = bar, mapWidth = mapWidth}
         return
     end
 
@@ -2235,19 +2362,43 @@ function QMT:ApplyDifficultyFramePosition(force)
             QFXRestoreNativeDifficultyFrame(frame, self.difficultyFrameOriginal and self.difficultyFrameOriginal[frame])
             if flightActive then SafeCall(self.SetFrameFlightSuppressed, self, frame, true) end
         end
-        self.difficultyLayoutState = {show = true, native = false, flight = flightActive, frames = frames, level = level}
+        self.difficultyLayoutState = {show = true, native = false, flight = flightActive, frames = frames, level = level, bar = bar, mapWidth = mapWidth}
         return
     end
 
-    local index = 0
-    for _, frame in ipairs(frames) do
+    local scale, rightOffset = 0.75, 0
+    if bar then
+        local width, height = 0, 1
+        for _, frame in ipairs(frames) do
+            if frame:IsShown() then
+                width = width + frame:GetWidth()
+                height = math.max(height, frame:GetHeight())
+            end
+        end
+        scale = math.min(scale, (TOP_BAR_HEIGHT - 4) / height,
+            self:GetTopBarSideWidth() / math.max(1, width))
+    end
+    for index, frame in ipairs(frames) do
         self:CaptureNativeDifficultyFrame(frame)
         if not flightActive then SafeCall(self.SetFrameFlightSuppressed, self, frame, false) end
-        index = index + 1
         SafeCall(frame.SetParent, frame, Minimap)
         SafeCall(frame.ClearAllPoints, frame)
-        SafeCall(frame.SetPoint, frame, "TOPLEFT", Minimap, "TOPLEFT", 2 + ((index - 1) * 24), -2)
-        if frame.SetScale then SafeCall(frame.SetScale, frame, 0.75) end
+        if frame.SetScale then SafeCall(frame.SetScale, frame, scale) end
+        if bar then
+            SafeCall(frame.SetPoint, frame, "RIGHT", bar, "RIGHT", -TOP_BAR_PAD / scale - rightOffset, 0)
+            if frame:IsShown() then rightOffset = rightOffset + frame:GetWidth() end
+            if not frame.QFXTopBarHideHooked then
+                frame:HookScript("OnHide", function()
+                    if bar:IsShown() then
+                        QMT.difficultyLayoutState = nil
+                        QMT:RequestAttachedElementRefresh(true)
+                    end
+                end)
+                frame.QFXTopBarHideHooked = true
+            end
+        else
+            SafeCall(frame.SetPoint, frame, "TOPLEFT", Minimap, "TOPLEFT", 2 + ((index - 1) * 24), -2)
+        end
         if frame.SetAlpha then SafeCall(frame.SetAlpha, frame, 1) end
         local original = self.difficultyFrameOriginal and self.difficultyFrameOriginal[frame]
         if frame.EnableMouse and original and original.mouseEnabled ~= nil then
@@ -2263,8 +2414,14 @@ function QMT:ApplyDifficultyFramePosition(force)
             frame.QFXMinimapToolsDifficultyHooked = true
         end
     end
-    self.difficultyLayoutState = {show = true, native = true, flight = flightActive, frames = frames, level = level}
+    if bar then
+        bar.badgeWidth = rightOffset * scale
+        self:UpdateTopBarTitleWidth()
+    end
+    self.difficultyLayoutState = {show = true, native = native, flight = flightActive, frames = frames, level = level, bar = bar, mapWidth = mapWidth}
 end
+
+local expansionLandingOffsetHooks = setmetatable({}, {__mode = "k"})
 
 function QMT:CaptureExpansionLandingPageButton(btn)
     if not btn or self.expansionLandingButtonOriginal then return end
@@ -2305,6 +2462,10 @@ function QMT:ApplyExpansionLandingPageButtonPosition(force)
         and state.button == btn and state.level == level then
         return
     end
+    if InCombatLockdown and InCombatLockdown() then
+        self.pendingMinimapSettings = true
+        return
+    end
     if not clean then
         if not flightActive then SafeCall(self.SetFrameFlightSuppressed, self, btn, false) end
         self:RestoreExpansionLandingPageButton()
@@ -2317,9 +2478,7 @@ function QMT:ApplyExpansionLandingPageButtonPosition(force)
     if not flightActive then SafeCall(self.SetFrameFlightSuppressed, self, btn, false) end
     SafeCall(btn.SetParent, btn, Minimap)
     SafeCall(btn.ClearAllPoints, btn)
-    -- Retail 12.0.7 uses ExpansionLandingPageMinimapButton as the new
-    -- minimap attachment / talent-rune entry. Keep it separate from the
-    -- queue eye and place it in the lower-left corner.
+    -- Dock the expansion landing-page button inside the square minimap.
     SafeCall(btn.SetPoint, btn, "BOTTOMLEFT", Minimap, "BOTTOMLEFT", 2, 2)
     if btn.SetScale then SafeCall(btn.SetScale, btn, 0.75) end
     if btn.SetAlpha then SafeCall(btn.SetAlpha, btn, 1) end
@@ -2334,10 +2493,19 @@ function QMT:ApplyExpansionLandingPageButtonPosition(force)
         btn:HookScript("OnShow", function() SafeCall(QMT.ApplyExpansionLandingPageButtonPosition, QMT, true) end)
         btn.QFXMinimapToolsLandingHooked = true
     end
+    if hooksecurefunc and btn.SetLandingPageIconOffset and not expansionLandingOffsetHooks[btn] then
+        -- Blizzard can set its native anchor while the button is already visible.
+        hooksecurefunc(btn, "SetLandingPageIconOffset", function()
+            if QMT:ShouldCleanSquareMinimap() then
+                SafeCall(QMT.ApplyExpansionLandingPageButtonPosition, QMT, true)
+            end
+        end)
+        expansionLandingOffsetHooks[btn] = true
+    end
     self.expansionLandingLayoutState = {clean = true, flight = flightActive, button = btn, level = level}
 end
 
-function QMT:ApplyManualMinimapPosition(leavingFlight)
+function QMT:ApplyManualMinimapPosition(leavingFlight, skipRefresh)
     if self.flightModeActive and not leavingFlight then return end
     if not Minimap or not MinimapCluster or not UIParent then return end
     local db = self.db and self.db.minimap
@@ -2364,22 +2532,14 @@ function QMT:ApplyManualMinimapPosition(leavingFlight)
     end
 
     Minimap:ClearAllPoints()
-    Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mp.x, mp.y)
-    self:UpdateSquareBorderPosition()
-    if leavingFlight then return end
-    self:ApplyQueueStatusButtonPosition()
-    self:ApplyMailFramePosition()
-    self:ApplyTrackingButtonPosition()
-    self:ApplyDifficultyFramePosition()
-    self:ApplyExpansionLandingPageButtonPosition()
-    self:UpdateUtilityRow()
-    if self.ApplyNativeControlSkin then self:ApplyNativeControlSkin() end
-    self:PlaceBagButton()
-    if self.statFrames then
-        for key in pairs(self.statFrames) do self:PlaceStatFrame(key) end
-        self:UpdateAllStats()
+    local y = mp.y
+    if db.topBar then
+        local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
+        y = math.min(y, screenHeight - Minimap:GetHeight() / 2 - TOP_BAR_HEIGHT - 3)
     end
-    if self.bagFrame and (self.bagFrame:IsShown() or self.bagPinExtent) then self:LayoutBag() end
+    Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mp.x, y)
+    self:UpdateSquareBorderPosition()
+    if not leavingFlight and not skipRefresh then self:RefreshMinimapAttachedElements(true, true) end
 end
 
 function QMT:SaveManualMinimapPosition()
@@ -2482,7 +2642,7 @@ function QMT:ApplyMinimapMoveMode()
     end
 end
 
-function QMT:ApplySmartTopRightSnap(leavingFlight)
+function QMT:ApplySmartTopRightSnap(leavingFlight, skipRefresh)
     if self.flightModeActive and not leavingFlight then return end
     if not self.db or not self.db.minimap or not self.db.minimap.enabled or not self.db.minimap.autoSnap then return end
     if not Minimap or not MinimapCluster or not UIParent then return end
@@ -2496,6 +2656,9 @@ function QMT:ApplySmartTopRightSnap(leavingFlight)
     -- saved offsets that may push the border off-screen.
     local x = -inset
     local y = -inset
+    if self.db.minimap.topBar then
+        y = y - TOP_BAR_HEIGHT * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    end
     self.db.minimap.snapX = x
     self.db.minimap.snapY = y
     anchor:ClearAllPoints()
@@ -2511,7 +2674,7 @@ function QMT:ApplySmartTopRightSnap(leavingFlight)
     Minimap:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", 0, 0)
 
     self:UpdateSquareBorderPosition()
-    if not leavingFlight then self:RequestAttachedElementRefresh(true, true) end
+    if not leavingFlight and not skipRefresh then self:RequestAttachedElementRefresh(true, true) end
 end
 
 local function QFXFlushSmartTopRightSnap()
@@ -2925,6 +3088,7 @@ function QMT:ApplySquareBorderStyle()
     if not self.squareBorder or not self.db or not self.db.minimap then return end
     local db = self.db.minimap
     if db.borderEnabled == false then
+        if self.topBar and self.topBar:IsShown() then ApplyTopBarStyle(self.topBar) end
         self.squareBorderStyleState = nil
         self.squareBorder:Hide()
         if self.squareBorderLines then
@@ -2941,6 +3105,7 @@ function QMT:ApplySquareBorderStyle()
         and state.r == r and state.g == g and state.b == b and state.a == a then
         return
     end
+    if self.topBar and self.topBar:IsShown() then ApplyTopBarStyle(self.topBar, style) end
     local newState = {
         preset = style.preset, edgeFile = style.edgeFile, edgeSize = edgeSize,
         r = r, g = g, b = b, a = a,
@@ -3067,21 +3232,15 @@ function QMT:ApplyMinimapSettings()
         })
         self.squareBorder:SetBackdropBorderColor(0, 0, 0, 1)
     end
+    self:UpdateTopBar()
     self:ApplySquareBorderStyle()
     self.squareBorder:SetShown(db.enabled and db.square and db.borderEnabled ~= false)
     self:ApplyMinimapMoveMode()
-    -- Settings/Edit Mode/CVar changes can let Blizzard or Camelot reset native
-    -- anchors. Force one real re-apply instead of trusting the layout cache.
-    self:ApplyQueueStatusButtonPosition(true)
-    self:ApplyMailFramePosition(true)
-    self:ApplyTrackingButtonPosition(true)
-    self:ApplyDifficultyFramePosition(true)
-    self:ApplyExpansionLandingPageButtonPosition(true)
-    self:UpdateUtilityRow()
-    if self.ApplyNativeControlSkin then self:ApplyNativeControlSkin() end
     if db.enabled then
-        if db.autoSnap then self:ApplySmartTopRightSnap() else self:ApplyManualMinimapPosition() end
+        if db.autoSnap then self:ApplySmartTopRightSnap(false, true) else self:ApplyManualMinimapPosition(false, true) end
     end
+    -- Apply settings and repair Edit Mode's native anchors in the same pass.
+    self:RefreshMinimapAttachedElements(true, true, true)
 
     if AddonCompartmentFrame then
         if not self.compartmentHooked then
