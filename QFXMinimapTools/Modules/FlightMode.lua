@@ -132,6 +132,10 @@ end
 
 function QMT:HideOutdoorFlightMinimapControls()
     if not self:IsOutdoorFlightCenterActive() then return end
+    if InCombatLockdown and InCombatLockdown() then
+        self.pendingFlightApply = true
+        return
+    end
 
     -- Native/static controls may remain attached to MinimapCluster instead of the
     -- moved Minimap. Suppress them in place so no duplicate controls remain at the
@@ -161,8 +165,9 @@ function QMT:HideOutdoorFlightMinimapControls()
         end
     end
 
-    local tracking = self.GetNativeTrackingFrame and self:GetNativeTrackingFrame()
-    if tracking then SafeCall(self.SetFrameFlightSuppressed, self, tracking, true) end
+    -- Tracking owns both the container and its clickable dropdown. Never
+    -- record their already suppressed input state in the general flight table.
+    if not self.trackingSuppressed then SafeCall(self.ApplyTrackingButtonPosition, self) end
     if self.GetNativeDifficultyFrames then
         for _, frame in ipairs(self:GetNativeDifficultyFrames()) do
             SafeCall(self.SetFrameFlightSuppressed, self, frame, true)

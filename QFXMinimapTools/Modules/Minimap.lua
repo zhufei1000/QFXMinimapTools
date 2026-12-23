@@ -1012,7 +1012,20 @@ function QMT:SetIndicatorColor(r, g, b)
     for _, btn in pairs(self.indicatorButtons or {}) do self:ApplyIndicatorColor(btn) end
 end
 
-function QMT:RefreshIndicatorAppearance()
+local function DeferTrackingLayout(self)
+    -- Moving any preceding icon also moves the attached Blizzard dropdown.
+    if self.trackingSlotOriginal and InCombatLockdown and InCombatLockdown() then
+        self.pendingMinimapSettings = true
+        return true
+    end
+end
+
+function QMT:RefreshIndicatorAppearance(force)
+    if DeferTrackingLayout(self) then
+        self.pendingIndicatorAppearance = true
+        return
+    end
+    self.pendingIndicatorAppearance = nil
     local size = self:GetUtilityIconSize()
     local buttonSize = self:GetIndicatorButtonSize()
     for _, btn in pairs(self.indicatorButtons or {}) do
@@ -1021,7 +1034,7 @@ function QMT:RefreshIndicatorAppearance()
         self:ApplyIndicatorSize(btn)
         self:ApplyIndicatorColor(btn)
     end
-    self:LayoutIndicatorColumn()
+    self:LayoutIndicatorColumn(force)
 end
 
 function QMT:SetIndicatorColorMode(mode)
@@ -1330,26 +1343,36 @@ end
 
 local QFX_INDICATOR_MASK = {1, 2, 4, 8}
 
--- The native dropdown stays under MinimapCluster. The slot inherits the
--- minimap zoom and can also shrink when more icons appear in the top bar.
-local function FitTrackingButton(tracking, slot, level)
-    if InCombatLockdown and InCombatLockdown() then
-        QMT.pendingMinimapSettings = true
-        return
+local function TrackingUnavailable(frame)
+    return frame and frame.IsForbidden and frame:IsForbidden()
+end
+
+local function TrackingGeometry(button)
+    local width, height = button:GetWidth(), button:GetHeight()
+    local effective = button:GetEffectiveScale()
+    if issecretvalue and (issecretvalue(width) or issecretvalue(height) or issecretvalue(effective)) then return end
+    if width and width > 0 and height and height > 0 and effective and effective > 0 then
+        return width, height, effective
     end
-    local button = tracking.Button
-    local width, effective = button:GetWidth(), button:GetEffectiveScale()
+end
+
+-- Retail's dropdown is rectangular. Fit both dimensions inside the slot
+-- even when the bar shrinks or the map and cluster have different scales.
+local function FitTrackingButton(state, slot, level)
+    local tracking, button = state.frame, state.button
+    if TrackingUnavailable(tracking) or TrackingUnavailable(button) or tracking.Button ~= button then return end
+    local width, height, effective = TrackingGeometry(button)
+    if not width then return end
     local scale, target = tracking:GetScale(), slot:GetEffectiveScale()
-    if issecretvalue and (issecretvalue(width) or issecretvalue(effective)
-        or issecretvalue(scale) or issecretvalue(target)) then return end
-    if width > 0 and effective > 0 then
-        tracking:SetScale(scale * slot:GetWidth() * target / (width * effective))
-    end
+    if issecretvalue and (issecretvalue(scale) or issecretvalue(target)) then return end
+    if not scale or not target or target <= 0 then return end
+    local ratio = math.min(slot:GetWidth() / width, slot:GetHeight() / height)
+    tracking:SetScale(scale * ratio * target / effective)
     tracking:SetFrameLevel(level + 1)
 end
 
 function QMT:LayoutIndicatorColumn(force)
-    if not Minimap or not self.indicatorButtons then return end
+    if not Minimap or not self.indicatorButtons or DeferTrackingLayout(self) then return end
     local minimapDB = self.db and self.db.minimap or {}
     local direction = minimapDB.indicatorDirection
     if direction ~= "UP" and direction ~= "DOWN" and direction ~= "LEFT" and direction ~= "RIGHT" then
@@ -1408,7 +1431,7 @@ function QMT:LayoutIndicatorColumn(force)
         btn:ClearAllPoints()
         btn:SetPoint(point or "CENTER", relativeTo, relativePoint, x, y)
         if btn.IndicatorKey == "tracking" and self.trackingSlotOriginal then
-            FitTrackingButton(self.trackingSlotOriginal.frame, btn, level)
+            FitTrackingButton(self.trackingSlotOriginal, btn, level)
         end
     end
 
@@ -1912,6 +1935,7 @@ function QMT:UpdateTimeStatusIcons(skipLayout)
         self:LayoutIndicatorColumn()
         return
     end
+    if DeferTrackingLayout(self) then return end
     local newState = {
         usable = indicatorsUsable, calendar = calendarUsable, iconSize = iconSize,
         font = font, day = day, mail = hasMail, crafting = hasCrafting,
@@ -2037,6 +2061,7 @@ function QMT:UpdateUtilityRow()
         SafeCall(self.StopUtilityCoordinatesHoverTicker, self)
         if row then row:Hide() end
         if self.utilityTextFrames then for _, frame in pairs(self.utilityTextFrames) do if frame and frame.Hide then frame:Hide() end end end
+        if DeferTrackingLayout(self) then return end
         if self.indicatorButtons then for _, btn in pairs(self.indicatorButtons) do if btn and btn.Hide then btn:Hide() end end end
         -- Icons were hidden outside UpdateTimeStatusIcons, so its change-detection
         -- state must be dropped or they would stay hidden after re-enabling.
@@ -2073,26 +2098,11 @@ function QMT:GetNativeTrackingFrame()
     return _G.MiniMapTracking
 end
 
-function QMT:CaptureNativeTrackingFrame()
-    local tracking = self:GetNativeTrackingFrame()
-    if not tracking or self.trackingFrameOriginal then return end
-    self.trackingFrameOriginal = {
-        parent = tracking.GetParent and tracking:GetParent(),
-        points = QFXCapturePoints(tracking),
-        scale = tracking.GetScale and tracking:GetScale() or 1,
-        width = tracking.GetWidth and tracking:GetWidth(),
-        height = tracking.GetHeight and tracking:GetHeight(),
-        alpha = tracking.GetAlpha and tracking:GetAlpha() or 1,
-        frameStrata = QMT.GetReadableFrameStrata(tracking),
-        frameLevel = tracking.GetFrameLevel and tracking:GetFrameLevel() or nil,
-        mouseEnabled = QFXIsMouseEnabled(tracking),
-    }
-end
-
 local function QFXTrackingBorderKey(region)
     if not region then return "" end
     local name = region.GetName and region:GetName() or ""
     local texture = region.GetTexture and region:GetTexture()
+    if issecretvalue and (issecretvalue(name) or issecretvalue(texture)) then return "" end
     return string.lower(tostring(name or "") .. " " .. tostring(texture or ""))
 end
 
@@ -2110,10 +2120,11 @@ end
 local function QFXRememberAndHideTrackingOuterBorder(region)
     if not region then return end
     if not region.QFXMinimapToolsTrackingBorderOriginal then
-        region.QFXMinimapToolsTrackingBorderOriginal = {
-            alpha = region.GetAlpha and region:GetAlpha() or 1,
-            shown = region.IsShown and region:IsShown() or false,
-        }
+        local alpha, shown = 1, false
+        if region.GetAlpha then alpha = region:GetAlpha() end
+        if region.IsShown then shown = region:IsShown() end
+        if issecretvalue and (issecretvalue(alpha) or issecretvalue(shown)) then return end
+        region.QFXMinimapToolsTrackingBorderOriginal = { alpha = alpha, shown = shown }
     end
     if region.SetAlpha then SafeCall(region.SetAlpha, region, 0) end
     if region.Hide then SafeCall(region.Hide, region) end
@@ -2165,204 +2176,226 @@ function QMT:HideNativeTrackingOuterBorder()
     QFXWalkTrackingOuterBorderRegions(tracking, QFXRememberAndHideTrackingOuterBorder)
 end
 
-function QMT:RestoreNativeTrackingOuterBorder()
-    local tracking = self:GetNativeTrackingFrame()
+function QMT:RestoreNativeTrackingOuterBorder(tracking)
+    tracking = tracking or self:GetNativeTrackingFrame()
     if not tracking then return end
     QFXWalkTrackingOuterBorderRegions(tracking, QFXRestoreTrackingOuterBorderRegion)
 end
 
-function QMT:RestoreNativeTrackingFrame()
-    local tracking = self:GetNativeTrackingFrame()
-    local original = self.trackingFrameOriginal
-    if not tracking or not original then
-        self:RestoreNativeTrackingOuterBorder()
-        return
-    end
-
-    SafeCall(tracking.SetParent, tracking, original.parent or MinimapCluster or Minimap)
-    QFXRestorePoints(tracking, original.points)
-    if original.scale then SafeCall(tracking.SetScale, tracking, original.scale) end
-    if original.width and original.height and tracking.SetSize then
-        SafeCall(tracking.SetSize, tracking, original.width, original.height)
-    end
-    if tracking.SetAlpha then SafeCall(tracking.SetAlpha, tracking, original.alpha or 1) end
-    if tracking.SetFrameStrata and original.frameStrata then SafeCall(tracking.SetFrameStrata, tracking, original.frameStrata) end
-    if tracking.SetFrameLevel and original.frameLevel then SafeCall(tracking.SetFrameLevel, tracking, original.frameLevel) end
-    if tracking.EnableMouse and original.mouseEnabled ~= nil then SafeCall(tracking.EnableMouse, tracking, original.mouseEnabled) end
-    self:RestoreNativeTrackingOuterBorder()
-    self:RestoreIconBackgroundAndBorder(tracking)
-end
-
 function QMT:GetNativeTrackingButton()
     local tracking = self:GetNativeTrackingFrame()
+    if TrackingUnavailable(tracking) then return end
     if tracking and tracking.Button then return tracking.Button end
     return _G.MiniMapTrackingButton or tracking
 end
 
-function QMT:OpenNativeTrackingMenu(owner)
-    local blizBtn = self:GetNativeTrackingButton()
-    if not blizBtn then return end
-    -- Open the Blizzard menu directly. Never reparent or re-anchor the native
-    -- tracking button just to invoke its click handler.
-    if blizBtn.OpenMenu then
-        SafeCall(blizBtn.OpenMenu, blizBtn)
+function QMT:OpenNativeTrackingMenu()
+    -- Only the compatibility proxy calls this. Never synthesize a protected
+    -- action in combat or while the native controls are suppressed for flight.
+    if (InCombatLockdown and InCombatLockdown()) or self.flightModeActive then return end
+    local button = self:GetNativeTrackingButton()
+    if not button or TrackingUnavailable(button) then return end
+    if button.OpenMenu then
+        SafeCall(button.OpenMenu, button)
     else
-        QFXClickNativeFrame(blizBtn, "LeftButton")
+        QFXClickNativeFrame(button, "LeftButton")
     end
 end
 
-function QMT:GetTrackingIndicator()
-    local existing = self.indicatorButtons and self.indicatorButtons.tracking
-    if existing then return existing end
-    local btn = self:CreateIndicatorButton("tracking")
-    local atlas, fallback = self:GetIndicatorArt("tracking")
-    self:ShowIndicatorIcon(btn, atlas, fallback)
-    btn:SetScript("OnEnter", function(owner)
-        QMT:SetIndicatorHovered(owner, true)
-        GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
-        GameTooltip:AddLine(L.TRACKING_TITLE)
-        GameTooltip:AddLine(L.TRACKING_OPEN, 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    btn:SetScript("OnClick", function(owner, button)
-        if button == "LeftButton" then QMT:OpenNativeTrackingMenu(owner) end
-    end)
-    return btn
+local function TrackingProxyEnter(owner)
+    QMT:SetIndicatorHovered(owner, true)
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
+    GameTooltip:AddLine(L.TRACKING_TITLE)
+    GameTooltip:AddLine(L.TRACKING_OPEN, 1, 1, 1)
+    GameTooltip:Show()
 end
 
-function QMT:GetForeverTrackingIndicatorSlot()
-    local indicator = self:CreateIndicatorButton("tracking")
-    -- Only draw the icon here. The original Blizzard dropdown receives real clicks.
-    indicator:EnableMouse(false)
-    self:ShowIndicatorIcon(indicator, self:GetIndicatorArt("tracking"))
-    return indicator
+local function TrackingProxyClick(_, button)
+    if button == "LeftButton" then QMT:OpenNativeTrackingMenu() end
 end
 
-local function TrackingVisibilityChanged()
-    if QMT.trackingSlotOriginal then QMT:RequestAttachedElementRefresh() end
+function QMT:GetTrackingIndicator(native)
+    local slot = self:CreateIndicatorButton("tracking")
+    if slot.nativeTracking == nil then
+        self:ShowIndicatorIcon(slot, self:GetIndicatorArt("tracking"))
+    end
+    -- A legacy button can be replaced by a native dropdown after login.
+    -- Reuse the icon, but never leave two active click handlers.
+    if slot.nativeTracking ~= native then
+        slot.nativeTracking = native
+        slot:SetScript("OnEnter", not native and TrackingProxyEnter or nil)
+        slot:SetScript("OnClick", not native and TrackingProxyClick or nil)
+        slot:EnableMouse(not native)
+    end
+    return slot
 end
 
-function QMT:ApplyForeverTrackingButtonPosition(force)
+local trackingVisibilityHooks = setmetatable({}, { __mode = "k" })
+local function TrackingVisibilityChanged(frame)
+    local state = QMT.trackingSlotOriginal or QMT.trackingSuppressed
+    if state and state.frame == frame then
+        SafeCall(QMT.ApplyTrackingButtonPosition, QMT, true)
+    end
+end
+
+local function CanAttachTracking(tracking, button)
+    return tracking and button and tracking.Button == button
+        and tracking.GetScale and tracking.SetScale and tracking.GetFrameLevel and tracking.SetFrameLevel
+        and tracking.GetAlpha and tracking.SetAlpha and tracking.ClearAllPoints and tracking.SetPoint
+        and tracking.GetPoint and tracking.GetNumPoints and tracking.IsShown
+        and button.GetWidth and button.GetHeight and button.GetEffectiveScale
+        and TrackingGeometry(button) ~= nil
+end
+
+local function CaptureTrackingSlot(frame, button)
+    local scale, alpha, level = frame:GetScale(), frame:GetAlpha(), frame:GetFrameLevel()
+    if issecretvalue and (issecretvalue(scale) or issecretvalue(alpha) or issecretvalue(level)) then return end
+    local points = QFXCapturePoints(frame)
+    if issecretvalue then
+        for _, point in ipairs(points) do
+            for i = 1, 5 do if issecretvalue(point[i]) then return end end
+        end
+    end
+    return {
+        frame = frame, button = button, points = points,
+        strata = frame.SetFrameStrata and QMT.GetReadableFrameStrata(frame),
+        level = level, scale = scale, alpha = alpha,
+    }
+end
+
+-- Flight and the legacy proxy both need to silence the container AND its
+-- independently mouse-enabled child. Keep these snapshots separate from the
+-- general flight table, so a second refresh cannot save a temporary alpha.
+local function CaptureTrackingInput(frame)
+    if not frame then return end
+    local state = { frame = frame }
+    if frame.GetAlpha and frame.SetAlpha then
+        local alpha = frame:GetAlpha()
+        if not issecretvalue or not issecretvalue(alpha) then state.alpha = alpha end
+    end
+    if frame.IsMouseClickEnabled and frame.IsMouseMotionEnabled
+        and frame.SetMouseClickEnabled and frame.SetMouseMotionEnabled then
+        state.click, state.motion = frame:IsMouseClickEnabled(), frame:IsMouseMotionEnabled()
+    elseif frame.EnableMouse then
+        state.mouse = QFXIsMouseEnabled(frame)
+    end
+    return state
+end
+
+local function SetTrackingSuppressed(state, suppress)
+    if not state or TrackingUnavailable(state.frame) then return end
+    local frame = state.frame
+    if state.alpha ~= nil then frame:SetAlpha(suppress and 0 or state.alpha) end
+    if state.click ~= nil then
+        frame:SetMouseClickEnabled(not suppress and state.click)
+        frame:SetMouseMotionEnabled(not suppress and state.motion)
+    elseif state.mouse ~= nil then
+        frame:EnableMouse(not suppress and state.mouse)
+    end
+end
+
+function QMT:RestoreNativeTrackingFrame()
+    if InCombatLockdown and InCombatLockdown() then
+        self.pendingMinimapSettings = true
+        return
+    end
+    local original = self.trackingSlotOriginal
+    if original then
+        local frame = original.frame
+        self.trackingSlotOriginal = nil
+        if not TrackingUnavailable(frame) then
+            QFXRestorePoints(frame, original.points)
+            frame:SetScale(original.scale)
+            frame:SetAlpha(original.alpha)
+            if original.strata then frame:SetFrameStrata(original.strata) end
+            frame:SetFrameLevel(original.level)
+        end
+    end
+    local hidden = self.trackingSuppressed
+    if hidden then
+        SetTrackingSuppressed(hidden.child, false)
+        SetTrackingSuppressed(hidden.container, false)
+        if hidden.border and not TrackingUnavailable(hidden.frame) then self:RestoreNativeTrackingOuterBorder(hidden.frame) end
+        self.trackingSuppressed = nil
+    end
+end
+
+function QMT:ApplyTrackingButtonPosition(force)
     if InCombatLockdown and InCombatLockdown() then
         self.pendingMinimapSettings = true
         return
     end
     local tracking = self:GetNativeTrackingFrame()
-    local original = self.trackingSlotOriginal
-    local indicator = self.indicatorButtons and self.indicatorButtons.tracking
-    local useSlot = tracking and tracking.Button and self:ShouldUseNativeTrackingCorner()
-        and self:ShouldUseUtilityRow()
-
-    if original and (not useSlot or original.frame ~= tracking) then
-        local frame = original.frame
-        QFXRestorePoints(frame, original.points)
-        frame:SetScale(original.scale)
-        frame:SetAlpha(original.alpha)
-        if original.strata then frame:SetFrameStrata(original.strata) end
-        frame:SetFrameLevel(original.level)
-        self.trackingSlotOriginal = nil
-        original = nil
+    local button = self:GetNativeTrackingButton()
+    local flight = self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive() or false
+    local managed = not flight and self:ShouldUseNativeTrackingCorner() and self:ShouldUseUtilityRow()
+    local available = not TrackingUnavailable(tracking) and not TrackingUnavailable(button)
+    local native = managed and available and CanAttachTracking(tracking, button)
+    local proxy = managed and available and not native and button
+        and (button.OpenMenu or button.Click or (button.GetScript and button:GetScript("OnClick")))
+    local suppress = available and (flight or proxy)
+    local original, hidden = self.trackingSlotOriginal, self.trackingSuppressed
+    if (original and (not native or original.frame ~= tracking or original.button ~= button))
+        or (hidden and (not suppress
+            or hidden.frame ~= tracking or hidden.button ~= button or hidden.flight ~= flight)) then
+        self:RestoreNativeTrackingFrame()
+        original, hidden, force = nil, nil, true
     end
 
-    if useSlot then
+    if (native or suppress) and tracking and tracking.HookScript and not trackingVisibilityHooks[tracking] then
+        tracking:HookScript("OnShow", TrackingVisibilityChanged)
+        tracking:HookScript("OnHide", TrackingVisibilityChanged)
+        trackingVisibilityHooks[tracking] = true
+    end
+
+    local indicator = self.indicatorButtons and self.indicatorButtons.tracking
+    if native then
+        local shown = tracking:IsShown()
+        if issecretvalue and issecretvalue(shown) then
+            if not original and indicator then indicator:Hide() end
+            return
+        end
         if not original then
-            local scale, alpha, level = tracking:GetScale(), tracking:GetAlpha(), tracking:GetFrameLevel()
-            if issecretvalue and (issecretvalue(scale) or issecretvalue(alpha) or issecretvalue(level)) then return end
-            self.trackingSlotOriginal = {
-                frame = tracking, points = QFXCapturePoints(tracking),
-                strata = QMT.GetReadableFrameStrata(tracking), level = level, scale = scale, alpha = alpha,
-            }
-            if self.trackingVisibilityHook ~= tracking then
-                tracking:HookScript("OnShow", TrackingVisibilityChanged)
-                tracking:HookScript("OnHide", TrackingVisibilityChanged)
-                self.trackingVisibilityHook = tracking
+            original = CaptureTrackingSlot(tracking, button)
+            if not original then
+                if indicator then indicator:Hide() end
+                return
             end
+            self.trackingSlotOriginal = original
             force = true
         end
-        indicator = indicator or self:GetForeverTrackingIndicatorSlot()
+        indicator = self:GetTrackingIndicator(true)
         if force then
             tracking:ClearAllPoints()
             tracking:SetPoint("CENTER", indicator, "CENTER")
-            if self.trackingSlotOriginal.strata then tracking:SetFrameStrata("HIGH") end
-            -- Hide all native artwork, including the additive hover texture, without
-            -- replacing scripts, changing parents or disabling the native hit target.
+            if original.strata then tracking:SetFrameStrata("HIGH") end
             tracking:SetAlpha(0)
         end
-    end
-
-    if indicator then indicator:SetShown(useSlot and tracking:IsShown() or false) end
-    self:LayoutIndicatorColumn(force)
-end
-
-function QMT:ApplyTrackingButtonPosition(force)
-    if self.IsForever and self:IsForever() then
-        return self:ApplyForeverTrackingButtonPosition(force)
-    end
-    local tracking = self:GetNativeTrackingFrame()
-    local flightActive = self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive()
-    local useCorner = self:ShouldUseNativeTrackingCorner()
-    local level = Minimap and Minimap.GetFrameLevel and Minimap:GetFrameLevel() or 0
-    local state = self.trackingLayoutState
-    if not force and state and state.corner == useCorner and state.flight == flightActive
-        and state.tracking == tracking and state.level == level then
-        -- Flight mode hides every indicator button directly. On landing the
-        -- native-frame state is unchanged, but the tracking icon still needs to
-        -- become visible again (unless the whole utility row is intentionally off).
-        if useCorner and not flightActive and self:ShouldUseUtilityRow() then
-            local indicator = self.indicatorButtons and self.indicatorButtons.tracking
-            if indicator and indicator.IsShown and not indicator:IsShown() then indicator:Show() end
+        indicator:SetShown(shown)
+    else
+        if suppress and not hidden then
+            hidden = { frame = tracking, button = button, flight = flight }
+            self.trackingSuppressed = hidden
+            hidden.container = CaptureTrackingInput(tracking)
+            if button ~= tracking then hidden.child = CaptureTrackingInput(button) end
+            force = true
+            if proxy and tracking and not tracking.Button then
+                self:HideNativeTrackingOuterBorder()
+                hidden.border = true
+            end
         end
-        self:LayoutIndicatorColumn()
-        return
-    end
-    local indicator = useCorner and self:GetTrackingIndicator() or self.indicatorButtons and self.indicatorButtons.tracking
-
-    if not useCorner then
-        if indicator then indicator:Hide() end
-        if tracking and not flightActive then SafeCall(self.SetFrameFlightSuppressed, self, tracking, false) end
-        self:RestoreNativeTrackingFrame()
-        if tracking and flightActive then SafeCall(self.SetFrameFlightSuppressed, self, tracking, true) end
-        self.trackingLayoutState = {corner = useCorner, flight = flightActive, tracking = tracking, level = level}
-        self:LayoutIndicatorColumn()
-        return
-    end
-
-    if tracking then
-        self:CaptureNativeTrackingFrame()
-        if not flightActive then SafeCall(self.SetFrameFlightSuppressed, self, tracking, false) end
-        SafeCall(tracking.SetParent, tracking, Minimap)
-        SafeCall(tracking.ClearAllPoints, tracking)
-        SafeCall(tracking.SetPoint, tracking, "TOPRIGHT", Minimap, "TOPRIGHT", 4, 4)
-        if tracking.SetFrameStrata and self.trackingFrameOriginal.frameStrata then
-            SafeCall(tracking.SetFrameStrata, tracking, "HIGH")
+        if hidden and force then
+            SetTrackingSuppressed(hidden.container, true)
+            SetTrackingSuppressed(hidden.child, true)
         end
-        if tracking.SetFrameLevel and Minimap.GetFrameLevel then
-            SafeCall(tracking.SetFrameLevel, tracking, (Minimap:GetFrameLevel() or 0) + 39)
-        end
-        if tracking.SetAlpha then SafeCall(tracking.SetAlpha, tracking, 0) end
-        if tracking.EnableMouse then SafeCall(tracking.EnableMouse, tracking, false) end
-        self:HideNativeTrackingOuterBorder()
-        self:StripIconBackgroundAndBorder(tracking)
-        if flightActive then SafeCall(self.SetFrameFlightSuppressed, self, tracking, true) end
-
-        if tracking.HookScript and not tracking.QFXMinimapToolsTrackingCornerHooked then
-            tracking:HookScript("OnShow", function()
-                if QMT:ShouldUseNativeTrackingCorner() then
-                    -- Re-strip after Blizzard/skin addons changed the button art.
-                    SafeCall(QMT.ApplyTrackingButtonPosition, QMT, true)
-                elseif QMT.IsOutdoorFlightCenterActive and QMT:IsOutdoorFlightCenterActive() then
-                    SafeCall(QMT.SetFrameFlightSuppressed, QMT, tracking, true)
-                end
-            end)
-            tracking.QFXMinimapToolsTrackingCornerHooked = true
-        end
+        if proxy then indicator = self:GetTrackingIndicator(false) end
+        if indicator then indicator:SetShown(proxy and true or false) end
     end
-
-    if indicator then
-        indicator:SetShown(not flightActive)
+    if self.pendingIndicatorAppearance then
+        self:RefreshIndicatorAppearance(force)
+    else
+        self:LayoutIndicatorColumn(force)
     end
-    self.trackingLayoutState = {corner = useCorner, flight = flightActive, tracking = tracking, level = level}
-    self:LayoutIndicatorColumn()
 end
 
 function QMT:ShouldUseNativeDifficultyFrame()

@@ -89,7 +89,7 @@ for _, locale in ipairs({ "enUS", "zhCN", "zhTW" }) do
 end
 print("PASS: four weights, four sizes, four icons, UV/highlight/hover/color/date, persisted values, labels and eight textures")
 
--- Forever's native dropdown is parented to the cluster, outside the scaled map.
+-- Both native dropdowns stay parented to the cluster, outside the scaled map.
 unpack = unpack or table.unpack
 GetBuildInfo = function() return "1.60.1", "71619", "", 16001 end
 loadAddon("Core/Compat.lua")
@@ -106,7 +106,11 @@ function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:GetAlpha() return self.alpha or 1 end
 function methods:GetNumPoints() return self.point and 1 or 0 end
 function methods:GetPoint() return unpack(self.point) end
-function methods:EnableMouse(enabled) self.mouse = enabled end
+function methods:EnableMouse(enabled) self.mouse, self.motion = enabled, enabled end
+function methods:IsMouseClickEnabled() return self.mouse == true end
+function methods:IsMouseMotionEnabled() return self.motion == true end
+function methods:SetMouseClickEnabled(enabled) self.mouse = enabled end
+function methods:SetMouseMotionEnabled(enabled) self.motion = enabled end
 function methods:IsShown() return self.shown end
 function methods:SetShown(shown) self.shown = shown end
 MinimapCluster, Minimap = object(), object()
@@ -136,7 +140,8 @@ local function checkSlot()
     assert(tracking.parent == MinimapCluster and tracking.point[2] == slot and tracking.alpha == 0)
     assert(tracking.Button.parent == tracking and tracking.Button.scripts.OnClick == noop)
     local size = slot.Icon.width * slot.Icon:GetEffectiveScale()
-    assert(near(size, tracking.Button.width * tracking.Button:GetEffectiveScale()))
+    local hit = math.max(tracking.Button.width, tracking.Button.height) * tracking.Button:GetEffectiveScale()
+    assert(near(size, hit), "the larger hit dimension must fit exactly in the icon")
     if db.topBar then assert(slot.parent == Q.topBar and size <= 20 * Minimap:GetEffectiveScale()) end
 end
 Q:ApplyTrackingButtonPosition()
@@ -165,3 +170,124 @@ assert(tracking.point[1] == "RIGHT" and tracking.point[2] == MinimapCluster)
 assert(tracking.scale == 0.9 and tracking.alpha == 0.8 and tracking.level == 2 and tracking.strata == "LOW")
 assert(not Q.indicatorButtons.tracking:IsShown() and not Q.lastSafeCallError)
 print("PASS: Forever tracking placement, native click ownership, scaling, combat deferral and restore")
+
+GetBuildInfo = function() return "12.1.7", "71586", "", 120107 end
+loadAddon("Core/Compat.lua")
+loadAddon("Modules/FlightMode.lua")
+assert(Q:IsRetail12x() and not Q:IsForever())
+local combat, flying = false, false
+InCombatLockdown = function() return combat end
+IsFlying = function() return flying end
+db.enabled, db.square, db.flightCenter, db.flightCenterOnlyGathering = true, true, true, false
+local button, slot = tracking.Button, Q.indicatorButtons.tracking
+tracking.mouse, tracking.motion = false, true
+button:EnableMouse(true)
+button:SetSize(13, 14)
+button:SetAlpha(.65)
+Q:ApplyTrackingButtonPosition()
+checkSlot()
+db.topBar = true
+Q.topBar:Show()
+Q:ApplyTrackingButtonPosition(true)
+checkSlot()
+assert(near(button.height * button:GetEffectiveScale(), 20 * Minimap:GetEffectiveScale()))
+local beforePoint, beforeScale = slot.point, tracking.scale
+combat = true
+Q:SetIndicatorSize(16)
+Q:LayoutIndicatorColumn(true)
+Q:ApplyTrackingButtonPosition(true)
+assert(slot.point == beforePoint and tracking.scale == beforeScale and slot.width == 40)
+combat = false
+Q:ApplyTrackingButtonPosition(true)
+assert(slot.width == 16 and slot.Icon.width == 16)
+checkSlot()
+
+-- Exercise the flight controller with only the tracking part of the HUD.
+Q.ApplyMinimapMoveMode, Q.ApplySmartTopRightSnap = noop, noop
+Q.CaptureNativeMinimapControls, Q.SetNativeMinimapControlsHidden = noop, noop
+Q.RefreshMinimapAttachedElements = function(self)
+    self.topBar:SetShown(db.topBar and not self.flightModeActive)
+    self:ApplyTrackingButtonPosition()
+end
+for pass = 1, 2 do
+    flying, combat = true, true
+    Q:UpdateOutdoorFlightCenterState(true)
+    assert(not Q.flightModeActive and button.mouse and slot:IsShown())
+    combat = false
+    Q:UpdateOutdoorFlightCenterState(false)
+    assert(Q.flightModeActive and not slot:IsShown() and tracking.point[1] == "RIGHT")
+    assert(not tracking.mouse and not tracking.motion and not button.mouse and not button.motion)
+    assert(tracking.alpha == 0 and button.alpha == 0)
+    Q:HideOutdoorFlightMinimapControls()
+    button:EnableMouse(true)
+    tracking.scripts.OnShow(tracking)
+    assert(not button.mouse and not button.motion, "re-suppress after a Blizzard visibility refresh")
+    Q:ApplyTrackingButtonPosition(true)
+    flying, combat = false, true
+    Q:UpdateOutdoorFlightCenterState(false)
+    Q:ApplyTrackingButtonPosition(true)
+    assert(Q.flightModeActive and not button.mouse and not slot:IsShown())
+    combat = false
+    Q:UpdateOutdoorFlightCenterState(false)
+    assert(not Q.flightModeActive and not Q.trackingSuppressed)
+    assert(not tracking.mouse and tracking.motion and button.mouse and button.motion and button.alpha == .65)
+    checkSlot()
+end
+
+-- A late native dropdown must take over the existing proxy with no extra click.
+local opens = 0
+local legacy = object()
+legacy.OpenMenu = function() opens = opens + 1 end
+legacy:EnableMouse(true)
+tracking.Button, MiniMapTrackingButton = nil, legacy
+Q:ApplyTrackingButtonPosition()
+assert(slot:IsShown() and slot.mouse and slot.scripts.OnClick and not legacy.mouse)
+slot.scripts.OnClick(slot, "LeftButton")
+combat = true
+slot.scripts.OnClick(slot, "LeftButton")
+assert(opens == 1, "block fallback calls in combat")
+tracking.Button, MiniMapTrackingButton = button, nil
+Q:ApplyTrackingButtonPosition()
+assert(slot.mouse and not legacy.mouse)
+combat = false
+Q:ApplyTrackingButtonPosition()
+assert(legacy.mouse and legacy.alpha == 1 and not slot.scripts.OnClick)
+checkSlot()
+
+-- Restore Blizzard ownership even if the player disables the addon during flight.
+flying = true
+Q:UpdateOutdoorFlightCenterState(true)
+db.enabled = false
+Q:UpdateOutdoorFlightCenterState(true)
+assert(not Q.flightModeActive and not slot:IsShown() and button.mouse and button.alpha == .65)
+assert(tracking.point[1] == "RIGHT" and tracking.scale == .9 and tracking.alpha == .8)
+-- Unreadable anchors and forbidden frames must never trigger a partial move.
+local secret = {}
+issecretvalue = function(value) return value == secret end
+db.enabled, flying = true, false
+tracking.point[4] = secret
+Q:ApplyTrackingButtonPosition(true)
+assert(not slot:IsShown() and tracking.alpha == .8 and tracking.point[4] == secret)
+tracking.point[4] = 1
+button.IsForbidden = function() return true end
+Q:ApplyTrackingButtonPosition(true)
+assert(not slot:IsShown() and tracking.alpha == .8 and button.mouse)
+button.IsForbidden = nil
+tracking:Hide()
+Q:ApplyTrackingButtonPosition(true)
+assert(not slot:IsShown(), "respect the native dropdown's hidden state")
+tracking:Show()
+Q:ApplyTrackingButtonPosition()
+checkSlot()
+
+-- A temporary zero-size dropdown falls back, then reuses the same slot.
+button.OpenMenu = legacy.OpenMenu
+button:SetSize(0, 0)
+Q:ApplyTrackingButtonPosition()
+assert(slot.mouse and slot.scripts.OnClick and not button.mouse)
+button:SetSize(13, 14)
+Q:ApplyTrackingButtonPosition()
+assert(button.mouse and slot == Q.indicatorButtons.tracking)
+checkSlot()
+assert(not Q.lastSafeCallError, Q.lastSafeCallError)
+print("PASS: Retail native hit area, combat, takeoff, landing, fallback and late dropdown")
