@@ -19,6 +19,17 @@ local UI = QMT.UI or {}
 QMT.UI = UI
 
 UI.BACKDROP_TEMPLATE = BACKDROP_TEMPLATE
+-- The standalone Blizzard fallback is available even without QFXWidgets.
+UI.legacyColors = {
+    title = {1, 0.82, 0},
+    text = {1, 1, 1},
+    disabled = {0.55, 0.55, 0.55},
+    pane = {0.045, 0.045, 0.05, 0.72},
+    card = {0.02, 0.02, 0.025, 0.56},
+    dropdown = {0.035, 0.035, 0.04, 0.95},
+    hover = {1, 1, 1, 0.08},
+    rowHover = {1, 1, 1, 0.12},
+}
 UI.LAYOUT = {
     panelW = 760,
     panelH = 620,
@@ -49,7 +60,7 @@ local function ApplyBackdrop(frame, kind)
             edgeSize = 12,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        if frame.SetBackdropColor then frame:SetBackdropColor(0.045, 0.045, 0.05, 0.72) end
+        if frame.SetBackdropColor then frame:SetBackdropColor(unpack(UI.legacyColors.pane)) end
         if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(0.48, 0.40, 0.20, 0.85) end
     elseif kind == "card" then
         frame:SetBackdrop({
@@ -58,7 +69,7 @@ local function ApplyBackdrop(frame, kind)
             edgeSize = 11,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        if frame.SetBackdropColor then frame:SetBackdropColor(0.02, 0.02, 0.025, 0.56) end
+        if frame.SetBackdropColor then frame:SetBackdropColor(unpack(UI.legacyColors.card)) end
         if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(0.24, 0.24, 0.28, 0.95) end
     elseif kind == "dropdown" then
         frame:SetBackdrop({
@@ -67,7 +78,7 @@ local function ApplyBackdrop(frame, kind)
             edgeSize = 12,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        if frame.SetBackdropColor then frame:SetBackdropColor(0.035, 0.035, 0.04, 0.95) end
+        if frame.SetBackdropColor then frame:SetBackdropColor(unpack(UI.legacyColors.dropdown)) end
         if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(0.42, 0.42, 0.46, 1) end
     end
     return frame
@@ -103,7 +114,7 @@ function UI.CreateCard(parent, x, y, w, h, title, desc)
     ApplyBackdrop(card, "card")
     if title then
         card.Title = CreateFont(card, "GameFontNormal", title, "TOPLEFT", 12, -10, w - 24)
-        card.Title:SetTextColor(1, 0.82, 0)
+        card.Title:SetTextColor(unpack(UI.legacyColors.title))
     end
     if desc then
         card.Desc = CreateFont(card, "GameFontDisableSmall", desc, "TOPLEFT", 12, title and -30 or -12, w - 24)
@@ -119,7 +130,7 @@ function UI.CreateSection(parent, title, x, y, w, h, desc)
     section:SetSize(w, h)
     ApplyBackdrop(section, "pane")
     section.Title = CreateFont(section, "GameFontNormalLarge", title or "", "TOPLEFT", 14, -12, w - 28)
-    section.Title:SetTextColor(1, 0.82, 0)
+    section.Title:SetTextColor(unpack(UI.legacyColors.title))
     local offset = -36
     if desc and desc ~= "" then
         section.Desc = CreateFont(section, "GameFontDisableSmall", desc, "TOPLEFT", 14, -34, w - 28)
@@ -136,7 +147,7 @@ local function SetFontStringEnabled(fontString, enabled, r, g, b)
     if enabled then
         fontString:SetTextColor(r or 1, g or 1, b or 1)
     else
-        fontString:SetTextColor(0.55, 0.55, 0.55)
+        fontString:SetTextColor(unpack(UI.legacyColors.disabled))
     end
 end
 
@@ -176,7 +187,7 @@ function UI.CreateRowLabel(parent, text, x, y, width)
     local fs = CreateFont(parent, "GameFontNormal", text or "", "TOPLEFT", x, y - 3, width or UI.LAYOUT.labelW)
     fs:SetHeight(UI.LAYOUT.rowH)
     fs:SetJustifyV("MIDDLE")
-    fs:SetTextColor(1, 0.82, 0)
+    fs:SetTextColor(unpack(UI.legacyColors.title))
     fs:SetWordWrap(true)
     return fs
 end
@@ -358,7 +369,7 @@ function UI.CreateDropdown(parent, labelText, x, y, labelW, w, options, getValue
     button.Arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
     button.Highlight = button:CreateTexture(nil, "HIGHLIGHT")
     button.Highlight:SetAllPoints(button)
-    button.Highlight:SetColorTexture(1, 1, 1, 0.08)
+    button.Highlight:SetColorTexture(unpack(UI.legacyColors.hover))
 
     local menu = CreateFrame("Frame", nil, button, BACKDROP_TEMPLATE)
     menu:SetFrameStrata("DIALOG")
@@ -386,7 +397,7 @@ function UI.CreateDropdown(parent, labelText, x, y, labelW, w, options, getValue
                 row.Text:SetWordWrap(false)
                 row.Highlight = row:CreateTexture(nil, "HIGHLIGHT")
                 row.Highlight:SetAllPoints(row)
-                row.Highlight:SetColorTexture(1, 1, 1, 0.12)
+                row.Highlight:SetColorTexture(unpack(UI.legacyColors.rowHover))
                 row:SetScript("OnClick", function(self)
                     local opt = self.option
                     if not opt or opt.disabled then return end

@@ -379,10 +379,10 @@ function QMT:SelectLegacyOptionsPage(f, id)
     for pageID, button in pairs(f.tabs or {}) do
         if pageID == id then
             if button.LockHighlight then button:LockHighlight() end
-            if button.Text then button.Text:SetTextColor(1, 0.82, 0) end
+            if button.Text then button.Text:SetTextColor(unpack(UI.legacyColors.title)) end
         else
             if button.UnlockHighlight then button:UnlockHighlight() end
-            if button.Text then button.Text:SetTextColor(1, 1, 1) end
+            if button.Text then button.Text:SetTextColor(unpack(UI.legacyColors.text)) end
         end
     end
 end
@@ -443,7 +443,7 @@ function QMT:CreateOptionsFrame()
     UI.ApplyBackdrop(f, "panel")
 
     f.title = UI.CreateFont(f, "GameFontNormalLarge", L.TITLE, "TOPLEFT", 26, -18, 330)
-    f.title:SetTextColor(1, 0.82, 0)
+    f.title:SetTextColor(unpack(UI.legacyColors.title))
     f.desc = UI.CreateFont(f, "GameFontDisableSmall", L.PANEL_DESC, "TOPLEFT", 26, -42, 530)
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -572,7 +572,7 @@ function QMT:RegisterSettingsCategory()
         self.settingsCategory = category
         self.settingsCategoryID = category and category.ID
         registered = true
-    elseif InterfaceOptions_AddCategory then
+    elseif InterfaceOptions_AddCategory then -- ui-lint: allow qfx/foreign-options-framework -- Native fallback for clients without Settings.
         InterfaceOptions_AddCategory(panel)
         registered = true
     end
