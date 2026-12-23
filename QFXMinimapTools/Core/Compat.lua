@@ -10,10 +10,7 @@ _G.QFXMinimapTools = QMT
 -- version branches through the feature modules.
 local FOREVER_MIN_INTERFACE = 16000
 local FOREVER_MAX_INTERFACE = 20000
-local RETAIL_12_MIN_INTERFACE = 120000
-local RETAIL_12_MAX_INTERFACE = 130000
 local isForeverCache
-local isRetail12xCache
 
 function QMT.GetInterfaceNumber()
     local _, _, _, interfaceNumber = GetBuildInfo()
@@ -28,16 +25,6 @@ function QMT.IsForever()
             and interfaceNumber < FOREVER_MAX_INTERFACE
     end
     return isForeverCache
-end
-
-function QMT.IsRetail12x()
-    if isRetail12xCache == nil then
-        local interfaceNumber = QMT.GetInterfaceNumber()
-        isRetail12xCache = interfaceNumber ~= nil
-            and interfaceNumber >= RETAIL_12_MIN_INTERFACE
-            and interfaceNumber < RETAIL_12_MAX_INTERFACE
-    end
-    return isRetail12xCache
 end
 
 function QMT.GetReadableFrameStrata(frame)

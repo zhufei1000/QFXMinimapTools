@@ -5,11 +5,6 @@ _G.QFXMinimapTools = QMT
 local L = setmetatable({}, { __index = function(_, key) return QMT.L and QMT.L[key] end })
 local SafeCall = QMT.SafeCall
 local Clamp = QMT.Clamp
-local Round = QMT.Round
-local AccentHex = QMT.AccentHex
-local DisplayAccentHex = QMT.DisplayAccentHex
-local ColorText = QMT.ColorText
-local IsDescendant = QMT.IsDescendant
 local Print = QMT.Print
 local NormalizeLanguageChoice = QMT.NormalizeLanguageChoice
 local SelectLocale = QMT.SelectLocale
@@ -127,9 +122,6 @@ function QMT:ResetMinimapPosition()
     db.autoSnap = true
     db.locked = true
     db.manualPoint = nil
-    local inset = self:GetSnapInset()
-    db.snapX = -inset
-    db.snapY = -inset
     self:ApplyAll()
     self:RefreshOptionsControlState()
     Print(L.POSITION_RESET_DONE)
@@ -172,54 +164,8 @@ local function LooksLikeRoundMinimapArt(region)
     return false
 end
 
-function QMT:CaptureRoundMinimapArt()
-    if self.roundMinimapArtCaptured then return end
-    self.roundMinimapArtCaptured = true
-    self.roundMinimapArt = {}
-
-    local function AddArt(obj)
-        if not obj or obj == self.squareBorder or self.roundMinimapArt[obj] then return end
-        if obj.GetObjectType and obj:GetObjectType() == "Frame" and obj.GetName and tostring(obj:GetName() or ""):find("QFXMinimapTools") then return end
-        self.roundMinimapArt[obj] = {
-            alpha = obj.GetAlpha and obj:GetAlpha() or 1,
-            -- Do not use "and/or" boolean fallback here: a legitimate false
-            -- IsShown() result would otherwise be converted to true.
-            shown = not obj.IsShown or obj:IsShown(),
-        }
-    end
-
-    for _, name in ipairs(roundMinimapArtNames) do AddArt(_G[name]) end
-    if MinimapCluster then
-        AddArt(MinimapCluster.BorderTop)
-        AddArt(MinimapCluster.BorderBottom)
-    end
-    if Minimap then
-        for _, region in ipairs({Minimap:GetRegions()}) do
-            if LooksLikeRoundMinimapArt(region) then AddArt(region) end
-        end
-    end
-    if MinimapCluster then
-        for _, region in ipairs({MinimapCluster:GetRegions()}) do
-            if LooksLikeRoundMinimapArt(region) then AddArt(region) end
-        end
-    end
-end
-
-function QMT:SetRoundMinimapArtHidden(hidden)
-    self:CaptureRoundMinimapArt()
-    for obj, info in pairs(self.roundMinimapArt or {}) do
-        if obj and obj.SetAlpha then
-            if hidden then
-                obj:SetAlpha(0)
-                if obj.Hide then obj:Hide() end
-            else
-                obj:SetAlpha(info.alpha or 1)
-                if info.shown and obj.Show then obj:Show() end
-            end
-        end
-    end
-end
-
+-- Save each region once, before hiding any of it. The cluster borders and
+-- minimap regions used to be captured again after their alpha was zeroed.
 local nativeMinimapControlNames = {
     -- Default header / title / time / tracking / zoom / top overlay controls.
     "MinimapZoneTextButton",
@@ -232,7 +178,6 @@ local nativeMinimapControlNames = {
     "MinimapZoomOut",
     "TimeManagerClockButton",
     "GameTimeFrame",
-    "AddonCompartmentFrame",
     "GarrisonLandingPageMinimapButton",
 }
 
@@ -240,51 +185,54 @@ function QMT:ShouldCleanSquareMinimap()
     return self.db and self.db.minimap and self.db.minimap.enabled
 end
 
-local function QFXShouldHideNativeCalendar(frame)
-    return frame == _G.GameTimeFrame and QMT:ShouldUseCustomCalendarIndicator()
-end
-
-local function ShouldHideTopBarZone(frame)
-    return QMT.db and QMT.db.minimap.enabled and QMT.db.minimap.topBar
-        and (frame == _G.MinimapZoneTextButton or frame == _G.MinimapZoneText
-            or (MinimapCluster and frame == MinimapCluster.ZoneTextButton))
+local function ShouldHideNativeControl(frame, enabled)
+    return enabled and (frame ~= _G.AddonCompartmentFrame or QMT.db.minimap.hideCompartment)
 end
 
 function QMT:CaptureNativeMinimapControls()
-    if self.nativeMinimapControlsCaptured then return end
-    self.nativeMinimapControlsCaptured = true
-    self.nativeMinimapControls = {}
+    local menu = _G.AddonCompartmentFrame
+    local diel = MinimapCluster and MinimapCluster.DielFrame
+    if self.nativeMinimapControlsCaptured and (not menu or self.nativeMinimapControls[menu])
+        and (not diel or self.nativeMinimapControls[diel]) then return end
+    self.nativeMinimapControls = self.nativeMinimapControls or {}
 
     local function AddObj(obj)
         if not obj or obj == self.bagButton or obj == self.bagFrame or obj == self.squareBorder then return end
         if self.nativeMinimapControls[obj] then return end
         self.nativeMinimapControls[obj] = {
             alpha = obj.GetAlpha and obj:GetAlpha() or 1,
-            shown = obj.IsShown and obj:IsShown() or false,
+            shown = not obj.IsShown or obj:IsShown(),
         }
-        if obj.HookScript and not obj.QFXMinimapToolsCleanHook then
+        if obj.HookScript then
             obj:HookScript("OnShow", function(frame)
                 if QMT.IsOutdoorFlightCenterActive and QMT:IsOutdoorFlightCenterActive() then
                     SafeCall(QMT.SetFrameFlightSuppressed, QMT, frame, true)
-                elseif (QMT:ShouldCleanSquareMinimap() or QFXShouldHideNativeCalendar(frame) or ShouldHideTopBarZone(frame)) and frame.Hide then
+                elseif ShouldHideNativeControl(frame, QMT:ShouldCleanSquareMinimap()) and frame.Hide then
+                    -- Blizzard may first show the menu after the login snapshot.
+                    if frame == _G.AddonCompartmentFrame then QMT.nativeMinimapControls[frame].shown = true end
                     frame:Hide()
                 end
             end)
-            obj.QFXMinimapToolsCleanHook = true
         end
     end
 
+    -- These Blizzard controls can be created after the initial capture.
+    AddObj(menu)
+    AddObj(diel)
+    if self.nativeMinimapControlsCaptured then return end
+    for _, name in ipairs(roundMinimapArtNames) do AddObj(_G[name]) end
     for _, name in ipairs(nativeMinimapControlNames) do AddObj(_G[name]) end
 
     if MinimapCluster then
         AddObj(MinimapCluster.ZoneTextButton)
         AddObj(MinimapCluster.BorderTop)
         AddObj(MinimapCluster.BorderBottom)
-        AddObj(_G.AddonCompartmentFrame)
+        if MinimapCluster.GetRegions then
+            for _, region in ipairs({MinimapCluster:GetRegions()}) do
+                if LooksLikeRoundMinimapArt(region) then AddObj(region) end
+            end
+        end
         AddObj(MinimapCluster.MinimapContainer and MinimapCluster.MinimapContainer.Header)
-        -- Camelot-only minimap art and native coordinate text. DielFrame is the
-        -- day/night ring added by Blizzard_Minimap/Camelot/Diel.lua.
-        AddObj(MinimapCluster.DielFrame)
         AddObj(MinimapCluster.PlayerCoords)
         local playerCoords = MinimapCluster.MinimapContainer and MinimapCluster.MinimapContainer.PlayerCoords
         AddObj(playerCoords)
@@ -301,13 +249,14 @@ function QMT:CaptureNativeMinimapControls()
             if LooksLikeRoundMinimapArt(region) then AddObj(region) end
         end
     end
+    self.nativeMinimapControlsCaptured = true
 end
 
 function QMT:SetNativeMinimapControlsHidden(hidden)
     self:CaptureNativeMinimapControls()
     for obj, info in pairs(self.nativeMinimapControls or {}) do
         if obj then
-            if hidden or QFXShouldHideNativeCalendar(obj) or ShouldHideTopBarZone(obj) then
+            if ShouldHideNativeControl(obj, hidden) then
                 if obj.SetAlpha then obj:SetAlpha(0) end
                 if obj.Hide then obj:Hide() end
             else
@@ -530,15 +479,6 @@ function QMT:GetNativeQueueFrames()
     self.nativeQueueFrameCache = cache
     return frames
 end
-
-function QMT:GetManagedNativeQueueFrame()
-    local frames = self.GetNativeQueueFrames and self:GetNativeQueueFrames() or {}
-    for _, frame in ipairs(frames) do
-        if frame.IsShown and frame:IsShown() then return frame end
-    end
-    return frames[1]
-end
-
 
 function QMT:CaptureNativeQueueFrame(frame)
     if not frame then return end
@@ -2801,8 +2741,6 @@ function QMT:ApplySmartTopRightSnap(leavingFlight, skipRefresh)
     if self.db.minimap.topBar then
         y = y - TOP_BAR_HEIGHT * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
     end
-    self.db.minimap.snapX = x
-    self.db.minimap.snapY = y
     anchor:ClearAllPoints()
     anchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
 
@@ -3330,9 +3268,6 @@ function QMT:ApplyMinimapSettings()
         self.capturedMinimapShape = true
     end
 
-    -- 自动贴近屏幕边缘：作为默认行为固定开启，不再放到设置界面里。
-    db.unclamp = true
-
     if db.enabled then
         local scale = Clamp(db.scale, 0.50, 2.00)
         db.scale = scale
@@ -3345,11 +3280,9 @@ function QMT:ApplyMinimapSettings()
 
         _G.GetMinimapShape = function() return "SQUARE" end
         SafeCall(Minimap.SetMaskTexture, Minimap, "Interface\\Buttons\\WHITE8X8")
-        self:SetRoundMinimapArtHidden(true)
         self:SetNativeMinimapControlsHidden(true)
     else
         _G.GetMinimapShape = self.originalGetMinimapShape
-        self:SetRoundMinimapArtHidden(false)
         self:SetNativeMinimapControlsHidden(false)
         self:RestoreOriginalMinimapState()
     end
@@ -3372,26 +3305,6 @@ function QMT:ApplyMinimapSettings()
     end
     -- Apply settings and repair Edit Mode's native anchors in the same pass.
     self:RefreshMinimapAttachedElements(true, true, true)
-
-    if AddonCompartmentFrame then
-        if not self.compartmentHooked then
-            AddonCompartmentFrame:HookScript("OnShow", function(frame)
-                local minimapDB = QMT.db and QMT.db.minimap
-                if minimapDB and minimapDB.enabled and (minimapDB.hideCompartment or QMT:ShouldCleanSquareMinimap()) then frame:Hide() end
-            end)
-            self.compartmentHooked = true
-        end
-        if db.enabled then
-            if db.hideCompartment or self:ShouldCleanSquareMinimap() then AddonCompartmentFrame:Hide() else AddonCompartmentFrame:Show() end
-        end
-    end
-
-    -- Camelot anchors DielFrame to MinimapContainer, not Minimap, so it does not
-    -- follow the per-frame minimap scale and would float inside a scaled map.
-    if db.enabled and QMT.IsForever and QMT:IsForever()
-        and MinimapCluster and MinimapCluster.DielFrame then
-        MinimapCluster.DielFrame:Hide()
-    end
 
     self:RefreshOutdoorFlightWatcher()
     self:UpdateOutdoorFlightCenterState(true)

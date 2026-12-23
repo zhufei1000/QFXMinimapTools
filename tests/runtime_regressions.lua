@@ -196,14 +196,17 @@ Minimap.SetScale = noop
 Minimap.SetClampedToScreen = noop
 Minimap.GetMaskTexture = function() return "originalMask" end
 Minimap.SetMaskTexture = function(self, mask) self.mask = mask end
-MinimapCluster = { SetScale = noop, SetClampedToScreen = noop }
+local border = mockIndicator(true)
+border.alpha = .75
+MinimapCluster = { SetScale = noop, SetClampedToScreen = noop, GetRegions = noop, BorderTop = border }
+AddonCompartmentFrame = mockIndicator(true)
+Q.nativeMinimapControlsCaptured, Q.nativeMinimapControls = nil, nil
 Q.squareBorder = {
     SetShown = function(self, shown) self.shown = shown end,
     Hide = function(self) self.shown = false end,
 }
 for _, method in ipairs({
-    "SetRoundMinimapArtHidden",
-    "SetNativeMinimapControlsHidden", "ApplyMinimapMoveMode", "ApplyQueueStatusButtonPosition",
+    "ApplyMinimapMoveMode", "ApplyQueueStatusButtonPosition",
     "ApplyMailFramePosition", "ApplyTrackingButtonPosition", "ApplyDifficultyFramePosition",
     "ApplyExpansionLandingPageButtonPosition", "UpdateUtilityRow", "ApplyNativeControlSkin",
     "RefreshOutdoorFlightWatcher", "RefreshMinimapAttachedElements", "HideOutdoorFlightMinimapControls",
@@ -216,11 +219,30 @@ Q.db.minimap.borderEnabled = false
 GetMinimapShape = nil
 Q:ApplyMinimapSettings()
 assert(GetMinimapShape() == "SQUARE")
+assert(not border:IsShown() and not AddonCompartmentFrame:IsShown())
+Q.db.minimap.hideCompartment = false
+Q:ApplyMinimapSettings()
+assert(AddonCompartmentFrame:IsShown() and AddonCompartmentFrame.alpha == 1)
+AddonCompartmentFrame:Hide()
+AddonCompartmentFrame:Show()
+assert(AddonCompartmentFrame:IsShown(), "allow Blizzard to show the menu when not hidden")
+Q.flightModeActive = true
+Q:SetNativeMinimapControlsHidden(true)
+assert(AddonCompartmentFrame.alpha == 0 and not AddonCompartmentFrame.mouse)
+Q.flightModeActive = false
+Q:SetNativeMinimapControlsHidden(true)
+assert(AddonCompartmentFrame.alpha == 1 and AddonCompartmentFrame.mouse)
+Q.db.minimap.hideCompartment = true
+MinimapCluster.DielFrame = mockIndicator(true)
 Q.db.minimap.square = false
 Q:ApplyMinimapSettings()
+assert(not MinimapCluster.DielFrame:IsShown() and not AddonCompartmentFrame:IsShown())
 assert(GetMinimapShape() == "SQUARE" and Minimap.mask:find("WHITE8X8", 1, true), "ignore stale round settings")
 Q.db.minimap.enabled = false
 Q:ApplyMinimapSettings()
+assert(border:IsShown() and border.alpha == .75, "restore original border opacity after square mode")
+assert(MinimapCluster.DielFrame:IsShown(), "restore late-loaded day/night art")
+assert(AddonCompartmentFrame:IsShown() and AddonCompartmentFrame.alpha == 1)
 assert(Minimap.mask == "originalMask", "restore the native mask")
 assert(GetMinimapShape == nil, "restore the original absence of a shape provider")
 

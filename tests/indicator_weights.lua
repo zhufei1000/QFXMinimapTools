@@ -212,7 +212,7 @@ print("PASS: Forever tracking placement, native click ownership, scaling, combat
 GetBuildInfo = function() return "12.1.7", "71586", "", 120107 end
 loadAddon("Core/Compat.lua")
 loadAddon("Modules/FlightMode.lua")
-assert(Q:IsRetail12x() and not Q:IsForever())
+assert(Q:GetInterfaceNumber() == 120107 and not Q:IsForever())
 local combat, flying = false, false
 InCombatLockdown = function() return combat end
 IsFlying = function() return flying end

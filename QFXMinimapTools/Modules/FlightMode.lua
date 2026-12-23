@@ -149,9 +149,6 @@ function QMT:HideOutdoorFlightMinimapControls()
         for _, queue in ipairs(self:GetNativeQueueFrames()) do
             SafeCall(self.SetFrameFlightSuppressed, self, queue, true)
         end
-    else
-        local queue = self.GetManagedNativeQueueFrame and self:GetManagedNativeQueueFrame()
-        if queue then SafeCall(self.SetFrameFlightSuppressed, self, queue, true) end
     end
 
     if self.GetNativeMailFrames then

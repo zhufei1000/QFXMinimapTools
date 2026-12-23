@@ -4,7 +4,6 @@ _G.QFXMinimapTools = QMT
 
 local L = setmetatable({}, { __index = function(_, key) return QMT.L and QMT.L[key] end })
 local SafeCall = QMT.SafeCall
-local Print = QMT.Print
 
 local function HideAddonCompartmentEntry()
     local frame = _G.AddonCompartmentFrame

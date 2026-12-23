@@ -352,6 +352,9 @@ function QMT:CreateBagFrames()
         end
     end)
     button:SetScript("OnHide", function(self)
+        -- Hiding during a drag can prevent OnDragStop from firing. The last
+        -- position is already saved, so only release the transient state.
+        if self.qfxDragging then QMT:StopBagButtonDrag(self, true) end
         self.qfxHovered = false
         UpdateBagButtonArt(self)
         if QMT.bagPinFrame then QMT.bagPinFrame:Hide() end
@@ -460,7 +463,7 @@ function QMT:UpdateBagButtonDrag()
     end
 end
 
-function QMT:StopBagButtonDrag(button)
+function QMT:StopBagButtonDrag(button, interrupted)
     button = button or self.bagButton
     if not button then return end
     button:SetScript("OnUpdate", nil)
@@ -471,7 +474,8 @@ function QMT:StopBagButtonDrag(button)
     button.qfxDragStartCursorY = nil
     button.qfxDragStartOffset = nil
     button.qfxDragLastOffset = nil
-    if not moved then return end
+    button.qfxDragUpward = nil
+    if interrupted or not moved then return end
     if self.db and self.db.bag then self.db.bag.mainButtonOffsetY = draggedOffset end
     if not (InCombatLockdown and InCombatLockdown()) then
         self:PlaceBagButton()
@@ -493,8 +497,6 @@ function QMT:PlaceBagButton()
     local flightActive = self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive()
     -- The bag trigger stays on the left edge; only its vertical offset is
     -- free so the bag can open upward or downward from the button.
-    db.mainButtonEdge = "LEFT"
-    db.mainButtonOffset = 0
     local offsetY = self:GetBagButtonOffsetY()
     self.bagButton:ClearAllPoints()
     self.bagButton:SetPoint("CENTER", Minimap, "LEFT", -1, offsetY)
@@ -970,8 +972,7 @@ function QMT:ProcessPendingBagOperations()
 end
 
 function QMT:ApplyBagSettings()
-    self:CreateBagFrames()
-    self:RefreshBagButtonColor()
+    if self.bagButton then self:RefreshBagButtonColor() else self:CreateBagFrames() end
     self:PlaceBagButton()
     if not self.db.bag.enabled then
         self:CloseBag()

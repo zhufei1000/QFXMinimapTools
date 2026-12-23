@@ -5,7 +5,6 @@ _G.QFXMinimapTools = QMT
 local L = setmetatable({}, { __index = function(_, key) return QMT.L and QMT.L[key] end })
 local UI = QMT.UI or {}
 local BACKDROP_TEMPLATE = UI.BACKDROP_TEMPLATE or (BackdropTemplateMixin and "BackdropTemplate" or nil)
-local NormalizeLanguageChoice = QMT.NormalizeLanguageChoice
 
 local function ReloadUICompat()
     if _G.ReloadUI then
