@@ -20,7 +20,12 @@ function methods:Show() self.shown = true end
 function methods:Hide() self.shown = false end
 function methods:SetScript(event, fn) self.scripts[event] = fn end
 function methods:HookScript(event, fn) self.scripts[event] = fn end
-function methods:CreateTexture() textureCount = textureCount + 1; return object() end
+function methods:CreateTexture()
+    textureCount = textureCount + 1
+    local tex = object()
+    tex.parent = self
+    return tex
+end
 function methods:CreateFontString() return object() end
 function CreateFrame() return object() end
 UIParent = object()
@@ -30,6 +35,7 @@ loadAddon("Locale.lua"); loadAddon("Core/Utils.lua")
 Q.InvalidateExcludeCache = noop
 loadAddon("Core/Defaults.lua"); Q:LoadDB()
 loadAddon("Modules/Minimap.lua")
+local layoutIndicators = Q.LayoutIndicatorColumn
 Q.LayoutIndicatorColumn = noop
 Q.ApplyFontStringFont = noop
 local names = { calendar = "Calendar", mail = "Mail", crafting = "Hammer", tracking = "Magnifier" }
@@ -82,3 +88,79 @@ for _, locale in ipairs({ "enUS", "zhCN", "zhTW" }) do
     end
 end
 print("PASS: four weights, four sizes, four icons, UV/highlight/hover/color/date, persisted values, labels and eight textures")
+
+-- Forever's native dropdown is parented to the cluster, outside the scaled map.
+unpack = unpack or table.unpack
+GetBuildInfo = function() return "1.60.1", "71619", "", 16001 end
+loadAddon("Core/Compat.lua")
+function methods:GetWidth() return self.width end
+function methods:GetHeight() return self.height end
+function methods:GetScale() return self.scale or 1 end
+function methods:SetScale(scale) self.scale = scale end
+function methods:GetEffectiveScale() return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1) end
+function methods:SetParent(parent) self.parent = parent end
+function methods:GetFrameLevel() return self.level or 2 end
+function methods:SetFrameLevel(level) self.level = level end
+function methods:GetFrameStrata() return self.strata or "LOW" end
+function methods:SetFrameStrata(strata) self.strata = strata end
+function methods:GetAlpha() return self.alpha or 1 end
+function methods:GetNumPoints() return self.point and 1 or 0 end
+function methods:GetPoint() return unpack(self.point) end
+function methods:EnableMouse(enabled) self.mouse = enabled end
+function methods:IsShown() return self.shown end
+function methods:SetShown(shown) self.shown = shown end
+MinimapCluster, Minimap = object(), object()
+Minimap:SetParent(MinimapCluster)
+Minimap:SetSize(200, 200)
+Minimap:SetScale(1.2)
+local tracking = object()
+MinimapCluster.Tracking = tracking
+tracking:SetParent(MinimapCluster)
+tracking:SetScale(0.9)
+tracking:SetAlpha(0.8)
+tracking:SetPoint("RIGHT", MinimapCluster, "RIGHT", 1, 2)
+tracking:Show()
+tracking.Button = object()
+tracking.Button:SetParent(tracking)
+tracking.Button:SetSize(23, 23)
+tracking.Button:SetScript("OnClick", noop)
+Q.LayoutIndicatorColumn = layoutIndicators
+Q.indicatorButtons = {}
+Q.RequestSmartTopRightSnap = noop
+Q.topBar = object()
+Q.topBar:SetParent(Minimap)
+local db = Q.db.minimap
+local function checkSlot()
+    local slot = Q.indicatorButtons.tracking
+    assert(slot:IsShown() and slot.mouse == false and slot.scripts.OnClick == nil)
+    assert(tracking.parent == MinimapCluster and tracking.point[2] == slot and tracking.alpha == 0)
+    assert(tracking.Button.parent == tracking and tracking.Button.scripts.OnClick == noop)
+    local size = slot.Icon.width * slot.Icon:GetEffectiveScale()
+    assert(near(size, tracking.Button.width * tracking.Button:GetEffectiveScale()))
+    if db.topBar then assert(slot.parent == Q.topBar and size <= 24 * Minimap:GetEffectiveScale()) end
+end
+Q:ApplyTrackingButtonPosition()
+checkSlot()
+db.topBar = true
+Q.topBar:Show()
+Q:ApplyTrackingButtonPosition(true)
+Q:SetIndicatorSize(40)
+checkSlot()
+db.square = false
+Q:ApplyTrackingButtonPosition(true)
+checkSlot()
+local mail = Q:CreateIndicatorButton("mail")
+mail:Show()
+Q:LayoutIndicatorColumn()
+checkSlot()
+db.topBar = false
+Q.topBar:Hide()
+InCombatLockdown = function() return true end
+Q:ApplyTrackingButtonPosition(true)
+assert(Q.pendingMinimapSettings and tracking.alpha == 0)
+InCombatLockdown = function() return false end
+Q:ApplyTrackingButtonPosition(true)
+assert(tracking.point[1] == "RIGHT" and tracking.point[2] == MinimapCluster)
+assert(tracking.scale == 0.9 and tracking.alpha == 0.8 and tracking.level == 2 and tracking.strata == "LOW")
+assert(not Q.indicatorButtons.tracking:IsShown() and not Q.lastSafeCallError)
+print("PASS: Forever tracking placement, native click ownership, scaling, combat deferral and restore")
