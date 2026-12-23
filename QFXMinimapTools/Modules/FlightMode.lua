@@ -247,9 +247,9 @@ function QMT:RestoreOutdoorFlightCenterVisual()
 
     SafeCall(self.RestoreAllFlightSuppressedFrames, self)
     if self.SetNativeMinimapControlsHidden then
-        SafeCall(self.SetNativeMinimapControlsHidden, self, db.enabled and db.square)
+        SafeCall(self.SetNativeMinimapControlsHidden, self, db.enabled)
     end
-    if self.squareBorder then self.squareBorder:SetShown(db.enabled and db.square and db.borderEnabled ~= false) end
+    if self.squareBorder then self.squareBorder:SetShown(db.enabled and db.borderEnabled ~= false) end
     if self.ApplyMinimapMoveMode then SafeCall(self.ApplyMinimapMoveMode, self) end
     if self.RefreshMinimapAttachedElements then
         SafeCall(self.RefreshMinimapAttachedElements, self, true, true)

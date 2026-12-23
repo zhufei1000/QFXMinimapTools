@@ -244,6 +244,9 @@ local function nav(key)
 end
 for _, info in ipairs(Q:GetManagerSettingsPages()) do nav(info.key) end
 local f = Q.optionsFrame
+find(f.pages.overview, Q.L.ENABLE_ENHANCE)
+find(f.pages.minimap, Q.L.ENABLE_ENHANCE)
+assert(not f.squareCheck and not Q.L.SQUARE)
 local complete, missing = W:ValidateAddonWindow(f)
 assert(complete, table.concat(missing, ", "))
 assert(f.chrome.footer.version:GetText():find(version, 1, true))
@@ -381,4 +384,52 @@ for _ = 1, 4 do
     end
 end
 assert(#UISpecialFrames == 1)
-print("PASS: " .. mode .. " " .. locale .. (forever and " forever" or " retail") .. ": seven pages, chrome, contacts, native entry, state, combat, locale and cleanup")
+-- Exercise all four Q states using real click, hide and drag callbacks.
+Minimap = object("Frame", UIParent)
+Minimap:SetSize(198, 198)
+GameTooltip.AddLine = noop
+function methods:SetTexCoord(...) self.uv = {...} end
+function methods:SetHitRectInsets(...) self.insets = {...} end
+Q.RescanButtons, Q.LayoutBag, Q.LayoutIndicatorColumn = noop, noop, noop
+Q.db.bag.enabled, Q.db.bag.autoClose, Q.db.bag.mainButtonOffsetY = true, false, 0
+Q:CreateBagFrames()
+local trigger, bag = Q.bagButton, Q.bagFrame
+assert(trigger:GetWidth() == 22 and trigger:GetHeight() == 22)
+assert(table.concat(trigger.insets, ",") == "-8,-8,-8,-8")
+assert(trigger.qfxIcon:GetTexture():find("QButton.blp", 1, true))
+local function checkArt(x, y)
+    local uv = trigger.qfxIcon.uv
+    assert(uv[1] == x / 256 and uv[2] == (x + 112) / 256)
+    assert(uv[3] == y / 256 and uv[4] == (y + 112) / 256)
+end
+checkArt(8, 8)
+trigger:GetScript("OnEnter")(trigger)
+checkArt(136, 8)
+trigger:Click()
+assert(bag:IsShown())
+checkArt(136, 136)
+trigger:GetScript("OnLeave")(trigger)
+checkArt(8, 136)
+Q:CloseBag()
+checkArt(8, 8)
+local optionsClicked, cursorY = false, 100
+Q.ToggleOptions = function() optionsClicked = true end
+trigger:GetScript("OnClick")(trigger, "RightButton")
+assert(optionsClicked and not bag:IsShown())
+GetCursorPosition = function() return 0, cursorY end
+combat = true
+trigger:GetScript("OnDragStart")(trigger)
+assert(not trigger:GetScript("OnUpdate"))
+combat = false
+trigger:GetScript("OnDragStart")(trigger)
+cursorY = 75
+trigger:GetScript("OnUpdate")(trigger)
+trigger:GetScript("OnDragStop")(trigger)
+trigger:Click()
+assert(Q.db.bag.mainButtonOffsetY == -25 and not bag:IsShown() and not trigger:GetScript("OnUpdate"))
+trigger:Click()
+Q.IsOutdoorFlightCenterActive = function() return true end
+Q:PlaceBagButton()
+assert(not trigger:IsShown() and not bag:IsShown())
+checkArt(8, 8)
+print("PASS: " .. mode .. " " .. locale .. (forever and " forever" or " retail") .. ": Q button, seven pages, chrome, contacts, native entry, state, combat, locale and cleanup")

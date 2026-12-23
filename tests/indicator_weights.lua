@@ -161,6 +161,9 @@ Q:LayoutIndicatorColumn()
 checkSlot()
 db.topBar = false
 Q.topBar:Hide()
+Q:ApplyTrackingButtonPosition(true)
+checkSlot()
+db.enabled = false
 InCombatLockdown = function() return true end
 Q:ApplyTrackingButtonPosition(true)
 assert(Q.pendingMinimapSettings and tracking.alpha == 0)

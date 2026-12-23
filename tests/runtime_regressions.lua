@@ -98,12 +98,13 @@ Q.db.minimap.square = false
 local pendingMail = true
 HasNewMail = function() return pendingMail end
 Q:ApplyMailFramePosition()
-Q:SetNativeMinimapControlsHidden(false)
+assert(Q:ShouldCleanSquareMinimap())
+Q:SetNativeMinimapControlsHidden(true)
 assert(icons.mail:IsShown() and nativeMail.alpha == 0 and not nativeMail.mouse,
     "replace native mail even with the clock hidden")
 assert(icons.crafting:IsShown() and nativeCrafting.alpha == 0 and not nativeCrafting.mouse,
     "replace native crafting orders even with the clock hidden")
-assert(icons.calendar:IsShown() and not GameTimeFrame:IsShown(), "replace native calendar in round mode")
+assert(icons.calendar:IsShown() and not GameTimeFrame:IsShown(), "replace native calendar with enhancements enabled")
 GameTimeFrame:Show()
 assert(not GameTimeFrame:IsShown(), "native calendar stays hidden when Blizzard shows it again")
 assert(ProfessionsCustomerOrdersFrame.alpha == 1 and ProfessionsCustomerOrdersFrame.mouse,
@@ -176,12 +177,12 @@ assert(Q.pendingMinimapSettings and landingButton.points.TOPLEFT, "defer repair 
 combat = false
 Q:ApplyExpansionLandingPageButtonPosition(true)
 assert(landingButton.points.BOTTOMLEFT and not landingButton.points.TOPLEFT)
-Q.db.minimap.square = false
+Q.db.minimap.enabled = false
 Q:ApplyExpansionLandingPageButtonPosition(true)
 landingButton:SetLandingPageIconOffset(15, -150)
 assert(not landingButton.points.BOTTOMLEFT and landingButton.points.TOPLEFT[4] == 15,
-    "round minimap mode must use Blizzard's position")
-Q.db.minimap.square, Q.pendingMinimapSettings = true, nil
+    "disabled enhancements must use Blizzard's position")
+Q.db.minimap.enabled, Q.pendingMinimapSettings = true, nil
 ExpansionLandingPageMinimapButton, hooksecurefunc = nil, previousHook
 
 local function move(self, point)
@@ -193,6 +194,7 @@ Minimap.SetPoint = move
 Minimap.SetAlpha = noop
 Minimap.SetScale = noop
 Minimap.SetClampedToScreen = noop
+Minimap.GetMaskTexture = function() return "originalMask" end
 Minimap.SetMaskTexture = function(self, mask) self.mask = mask end
 MinimapCluster = { SetScale = noop, SetClampedToScreen = noop }
 Q.squareBorder = {
@@ -200,7 +202,7 @@ Q.squareBorder = {
     Hide = function(self) self.shown = false end,
 }
 for _, method in ipairs({
-    "CaptureOriginalMinimapState", "RestoreOriginalMinimapState", "SetRoundMinimapArtHidden",
+    "SetRoundMinimapArtHidden",
     "SetNativeMinimapControlsHidden", "ApplyMinimapMoveMode", "ApplyQueueStatusButtonPosition",
     "ApplyMailFramePosition", "ApplyTrackingButtonPosition", "ApplyDifficultyFramePosition",
     "ApplyExpansionLandingPageButtonPosition", "UpdateUtilityRow", "ApplyNativeControlSkin",
@@ -216,9 +218,10 @@ Q:ApplyMinimapSettings()
 assert(GetMinimapShape() == "SQUARE")
 Q.db.minimap.square = false
 Q:ApplyMinimapSettings()
-assert(GetMinimapShape() == "ROUND")
+assert(GetMinimapShape() == "SQUARE" and Minimap.mask:find("WHITE8X8", 1, true), "ignore stale round settings")
 Q.db.minimap.enabled = false
 Q:ApplyMinimapSettings()
+assert(Minimap.mask == "originalMask", "restore the native mask")
 assert(GetMinimapShape == nil, "restore the original absence of a shape provider")
 
 Q.db.minimap.enabled, Q.db.minimap.square = true, true

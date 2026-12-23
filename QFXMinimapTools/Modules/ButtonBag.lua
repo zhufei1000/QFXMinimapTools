@@ -5,7 +5,6 @@ _G.QFXMinimapTools = QMT
 local L = setmetatable({}, { __index = function(_, key) return QMT.L and QMT.L[key] end })
 local SafeCall = QMT.SafeCall
 local IsDescendant = QMT.IsDescendant
-local ApplyFontStringFont = QMT.ApplyFontStringFont
 local Clamp = QMT.Clamp
 
 -- Minimap button bag
@@ -263,6 +262,14 @@ function QMT:RequestBagLayout()
     if C_Timer and C_Timer.After then C_Timer.After(0, QFXFlushBagLayout) else QFXFlushBagLayout() end
 end
 
+-- Each state uses 112 px of a 128 px cell in the 256 px atlas.
+-- Only the texture changes. The hit area and pinned column stay fixed.
+local function UpdateBagButtonArt(button)
+    local left = button.qfxHovered and 136 / 256 or 8 / 256
+    local top = button.qfxOpen and 136 / 256 or 8 / 256
+    button.qfxIcon:SetTexCoord(left, left + 112 / 256, top, top + 112 / 256)
+end
+
 function QMT:CreateBagFrames()
     if self.bagButton then return end
     local button = CreateFrame("Button", "QFXMinimapToolsButton", Minimap or UIParent)
@@ -275,17 +282,14 @@ function QMT:CreateBagFrames()
     -- The Q trigger can be dragged vertically along the left edge. Its saved
     -- offset decides whether the bag opens upward or downward from the button.
 
-    -- No round icon frame: only a clickable Q printed on the left border line.
-    button.letter = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    button.letter:SetPoint("CENTER", 0, 0)
-    button.letter:SetText("Q")
-    do
-        local font, _, flags = button.letter:GetFont()
-        ApplyFontStringFont(button.letter, font, Q_ICON_SIZE, flags or "OUTLINE")
-    end
-    button.letter:SetTextColor(0.35, 0.70, 1.00, 1)
+    button.qfxIcon = button:CreateTexture(nil, "ARTWORK")
+    button.qfxIcon:SetAllPoints(button)
+    button.qfxIcon:SetTexture("Interface\\AddOns\\QFXMinimapTools\\Media\\QButton.blp")
+    UpdateBagButtonArt(button)
 
     button:SetScript("OnEnter", function(self)
+        self.qfxHovered = true
+        UpdateBagButtonArt(self)
         if self.qfxDragging then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(L.TITLE)
@@ -294,7 +298,9 @@ function QMT:CreateBagFrames()
         GameTooltip:AddLine(L.BAG_DRAG_TIP, 1, 1, 1)
         GameTooltip:Show()
     end)
-    button:SetScript("OnLeave", function()
+    button:SetScript("OnLeave", function(self)
+        self.qfxHovered = false
+        UpdateBagButtonArt(self)
         GameTooltip:Hide()
         QMT:CheckAutoCloseBag()
     end)
@@ -317,7 +323,9 @@ function QMT:CreateBagFrames()
             QMT:RequestBagLayout()
         end
     end)
-    button:SetScript("OnHide", function()
+    button:SetScript("OnHide", function(self)
+        self.qfxHovered = false
+        UpdateBagButtonArt(self)
         if QMT.bagPinFrame then QMT.bagPinFrame:Hide() end
     end)
     self.bagButton = button
@@ -333,6 +341,13 @@ function QMT:CreateBagFrames()
     bag.emptyText:Hide()
     bag:EnableMouse(true)
     bag:Hide()
+    -- Follow actual visibility, including automatic close and flight recovery.
+    local function SyncBagButton(frame)
+        button.qfxOpen = frame:IsShown()
+        UpdateBagButtonArt(button)
+    end
+    bag:SetScript("OnShow", SyncBagButton)
+    bag:SetScript("OnHide", SyncBagButton)
     bag:SetScript("OnLeave", function() QMT:CheckAutoCloseBag() end)
     self.bagFrame = bag
 end

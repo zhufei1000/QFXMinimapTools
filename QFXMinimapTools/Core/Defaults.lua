@@ -110,6 +110,8 @@ local function NormalizeCurrentDB(db)
     db.display.durability = nil
 
     db.minimap = db.minimap or {}
+    -- Older profiles may have selected a round map. Preserve the enhancement toggle.
+    db.minimap.square = true
     if db.minimap.indicatorDirection ~= "UP" and db.minimap.indicatorDirection ~= "DOWN"
         and db.minimap.indicatorDirection ~= "LEFT" and db.minimap.indicatorDirection ~= "RIGHT" then
         db.minimap.indicatorDirection = "DOWN"

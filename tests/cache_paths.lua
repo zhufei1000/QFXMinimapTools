@@ -13,18 +13,23 @@ assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 1)
 assert(Q.db.minimap.indicatorSize == 16 and not Q.db.minimap.topBar)
 for _, enabled in ipairs({true, false}) do
     QFXMinimapToolsDB = { minimap = {
+        square = false, enabled = enabled, scale = 1.45,
         borderEnabled = enabled, borderSize = 5, borderPreset = "CLASS",
         indicatorSize = 21, topBar = true, topBarDivider = false,
         topBarOpacity = 0, topBarStyle = "SOLID",
     } }
     Q:LoadDB()
+    assert(Q.db.minimap.square == true)
+    Q:LoadDB()
     local map = Q.db.minimap
+    assert(map.square == true and map.enabled == enabled and map.scale == 1.45)
     assert(map.borderEnabled == enabled and map.borderSize == 5 and map.borderPreset == "CLASS")
     assert(map.indicatorSize == 21 and map.topBar and not map.topBarDivider)
     assert(map.topBarOpacity == 0 and map.topBarStyle == "SOLID")
 end
 QFXMinimapToolsDB = { minimap = { square = false } }
 Q:LoadDB()
+assert(Q.db.minimap.enabled and Q.db.minimap.square)
 assert(Q.db.minimap.borderEnabled and Q.db.minimap.borderSize == 3 and Q.db.minimap.indicatorSize == 18)
 assert(Q.db.minimap.topBarStyle == "GRADIENT" and Q.db.minimap.topBarOpacity == 75 and Q.db.minimap.topBarDivider)
 

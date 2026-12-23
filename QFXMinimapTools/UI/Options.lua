@@ -96,7 +96,6 @@ local function AddOverviewPage(f, page)
     local quick = UI.CreateSection(page, L.QUICK_SWITCHES or "Quick switches", 12, -146, 552, 176, L.QUICK_SWITCHES_DESC or "")
     local y = quick.contentTop or -58
     UI.CreateCheck(quick, L.ENABLE_ENHANCE, 18, y, function() return QMT.db.minimap.enabled end, function(v) QMT.db.minimap.enabled = v end, 230); y = y - 30
-    UI.CreateCheck(quick, L.SQUARE, 18, y, function() return QMT.db.minimap.square end, function(v) QMT.db.minimap.square = v end, 230); y = y - 30
     UI.CreateCheck(quick, L.COLLECT_BUTTONS, 18, y, function() return QMT.db.bag.enabled end, function(v) QMT.db.bag.enabled = v end, 230)
     y = quick.contentTop or -58
     UI.CreateCheck(quick, L.SHOW_LOCATION, 286, y, function() return QMT.db.display.location end, function(v) QMT.db.display.location = v end, 220, RefreshStatsFromOptions); y = y - 30
@@ -111,7 +110,6 @@ local function AddMinimapPage(f, page)
     local s = UI.CreateSection(page, L.MINIMAP, 12, -12, 552, 470, L.MINIMAP_DESC or "")
     local y = s.contentTop or -58
     f.enableEnhanceCheck = UI.CreateCheck(s, L.ENABLE_ENHANCE, 18, y, function() return QMT.db.minimap.enabled end, function(v) QMT.db.minimap.enabled = v end, 320); y = y - 30
-    f.squareCheck = MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.SQUARE, 18, y, function() return QMT.db.minimap.square end, function(v) QMT.db.minimap.square = v end, 320, nil, L.SQUARE_TIP); y = y - 30
     f.hideCompartmentCheck = MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.HIDE_COMPARTMENT, 18, y, function() return QMT.db.minimap.hideCompartment end, function(v) QMT.db.minimap.hideCompartment = v end, 320); y = y - 30
     f.lockMinimapCheck = MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.LOCK_MINIMAP, 18, y, function() return QMT.db.minimap.locked end, function(v) QMT.db.minimap.locked = v end, 230, nil, L.UNLOCK_MOVE_TIP)
     f.showBorderCheck = MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.SHOW_BORDER, 286, y, function() return QMT.db.minimap.borderEnabled ~= false end, function(v) QMT.db.minimap.borderEnabled = v end, 220, nil, L.BORDER_SIZE_TIP); y = y - 44

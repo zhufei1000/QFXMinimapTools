@@ -237,7 +237,7 @@ local nativeMinimapControlNames = {
 }
 
 function QMT:ShouldCleanSquareMinimap()
-    return self.db and self.db.minimap and self.db.minimap.enabled and self.db.minimap.square
+    return self.db and self.db.minimap and self.db.minimap.enabled
 end
 
 local function QFXShouldHideNativeCalendar(frame)
@@ -1138,7 +1138,7 @@ function QMT:GetIndicatorSnapInset()
     -- Only top/right anchors can push icons past the top-right screen edge.
     if normal[1] <= 0 and normal[2] <= 0 then return 0 end
     local iconSize = self:GetUtilityIconSize()
-    local border = (db.square and db.borderEnabled ~= false) and (tonumber(db.borderSize) or 1) or 0
+    local border = (db.enabled and db.borderEnabled ~= false) and (tonumber(db.borderSize) or 1) or 0
     local extra = (layer == "OUTSIDE" and iconSize or iconSize * 0.5) + border
     local direction = db.indicatorDirection
     local count = 0
@@ -1390,7 +1390,7 @@ function QMT:LayoutIndicatorColumn(force)
     local mapH = Minimap.GetHeight and Minimap:GetHeight() or 0
     local bar = self.topBar and self.topBar:IsShown() and self.topBar
     local border = 0
-    if minimapDB.square and minimapDB.borderEnabled ~= false then
+    if minimapDB.enabled and minimapDB.borderEnabled ~= false then
         border = tonumber(minimapDB.borderSize) or 1
     end
     local shownMask, sizeSum, count = 0, 0, 0
@@ -1544,11 +1544,7 @@ function QMT:LayoutIndicatorColumn(force)
 end
 
 function QMT:ShouldUseUtilityRow()
-    -- Bottom utility widgets are anchored to the real Minimap and should exist
-    -- whenever the minimap enhancement is enabled. Do not require square mode:
-    -- users can keep the same bottom FPS / phase glass panels if they temporarily
-    -- switch the map shape. Flight center is intentionally a clean-map mode, so
-    -- the whole utility row is suspended until landing.
+    -- Suspend the utility row while the map is centered for flight.
     return self.db
         and self.db.minimap
         and self.db.minimap.enabled
@@ -2087,7 +2083,6 @@ function QMT:ShouldUseNativeTrackingCorner()
     return self.db
         and self.db.minimap
         and self.db.minimap.enabled
-        and (self.db.minimap.square or self.db.minimap.topBar)
         and Minimap
 end
 
@@ -2400,7 +2395,7 @@ end
 
 function QMT:ShouldUseNativeDifficultyFrame()
     return self.db and self.db.minimap and self.db.minimap.enabled
-        and (self.db.minimap.square or self.db.minimap.topBar) and Minimap
+        and Minimap
 end
 
 function QMT:HasNativeDifficultyFrame()
@@ -2680,7 +2675,7 @@ function QMT:ApplyManualMinimapPosition(leavingFlight, skipRefresh)
     local y = mp.y
     if db.topBar then
         local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
-        local border = db.square and db.borderEnabled and db.borderSize or 0
+        local border = db.enabled and db.borderEnabled and db.borderSize or 0
         y = math.min(y, screenHeight - Minimap:GetHeight() / 2 - TOP_BAR_HEIGHT - border)
     end
     Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mp.x, y)
@@ -3293,7 +3288,7 @@ function QMT:ApplySquareBorderStyle()
             pcall(_G.DarkMode.UpdateColor, _G.DarkMode, tex, "ui")
         end
     end
-    self.squareBorder:SetShown(db.enabled and db.square and db.borderEnabled ~= false)
+    self.squareBorder:SetShown(db.enabled and db.borderEnabled ~= false)
     RegisterQFXSkinTarget(self.squareBorder, "MinimapBorder")
     if self.ApplyNativeControlSkin then self:ApplyNativeControlSkin() end
     self.squareBorderStyleState = newState
@@ -3347,17 +3342,10 @@ function QMT:ApplyMinimapSettings()
         MinimapCluster:SetClampedToScreen(false)
         SafeCall(Minimap.SetClampedToScreen, Minimap, false)
 
-        if db.square then
-            _G.GetMinimapShape = function() return "SQUARE" end
-            SafeCall(Minimap.SetMaskTexture, Minimap, "Interface\\Buttons\\WHITE8X8")
-            self:SetRoundMinimapArtHidden(true)
-            self:SetNativeMinimapControlsHidden(true)
-        else
-            _G.GetMinimapShape = self.originalGetMinimapShape or function() return "ROUND" end
-            SafeCall(Minimap.SetMaskTexture, Minimap, "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
-            self:SetRoundMinimapArtHidden(false)
-            self:SetNativeMinimapControlsHidden(false)
-        end
+        _G.GetMinimapShape = function() return "SQUARE" end
+        SafeCall(Minimap.SetMaskTexture, Minimap, "Interface\\Buttons\\WHITE8X8")
+        self:SetRoundMinimapArtHidden(true)
+        self:SetNativeMinimapControlsHidden(true)
     else
         _G.GetMinimapShape = self.originalGetMinimapShape
         self:SetRoundMinimapArtHidden(false)
@@ -3376,7 +3364,7 @@ function QMT:ApplyMinimapSettings()
     end
     self:UpdateTopBar()
     self:ApplySquareBorderStyle()
-    self.squareBorder:SetShown(db.enabled and db.square and db.borderEnabled ~= false)
+    self.squareBorder:SetShown(db.enabled and db.borderEnabled ~= false)
     self:ApplyMinimapMoveMode()
     if db.enabled then
         if db.autoSnap then self:ApplySmartTopRightSnap(false, true) else self:ApplyManualMinimapPosition(false, true) end
