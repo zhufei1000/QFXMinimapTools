@@ -173,6 +173,17 @@ if mode == "late" then attachManager(); Q:ShowOptions() end
 if mode == "legacy" or mode == "failed" then
     assert(not QFXWidgets and #templates > 0)
     assert(loads == (mode == "failed" and 1 or 0))
+    local style = Q.optionsFrame.topBarControls[2]
+    local opacity = Q.optionsFrame.topBarOpacityControls[1]
+    assert(not style:IsEnabled() and not opacity:IsEnabled())
+    Q.db.minimap.topBar = true
+    Q:RefreshOptionsControlState()
+    assert(style:IsEnabled() and opacity:IsEnabled())
+    style:Click()
+    style.qfxMenu.children[3]:Click()
+    assert(Q.db.minimap.topBarStyle == "TRANSPARENT" and not opacity:IsEnabled())
+    Q.db.minimap.topBar = false
+    Q:RefreshOptionsControlState()
     local selector = assert(Q.optionsFrame.indicatorWeightDropdown)
     assert(selector:GetText() == Q:GetIndicatorWeightLabel())
     selector.qfxMenu.children[1]:Click()
@@ -250,10 +261,41 @@ nav("indicators")
 local barToggle = find(f.pages.indicators, Q.L.TOP_BAR)._leftRegion._control
 local anchorSelector = find(f.pages.indicators, Q.L.INDICATOR_ANCHOR)._leftRegion._control
 local directionSelector = find(f.pages.indicators, Q.L.INDICATOR_DIRECTION)._leftRegion._control
+local style = find(f.pages.indicators, Q.L.TOP_BAR_STYLE)._leftRegion._control
+local opacity = find(f.pages.indicators, Q.L.TOP_BAR_OPACITY)._leftRegion._control
+local divider = find(f.pages.indicators, Q.L.TOP_BAR_DIVIDER)._leftRegion._control
+assert(style:GetAlpha() == .35 and opacity:GetAlpha() == .35 and divider:GetAlpha() == .35)
 assert(not Q.db.minimap.topBar)
 barToggle:Click()
 assert(Q.db.minimap.topBar and anchorSelector:GetAlpha() == .35 and directionSelector:GetAlpha() == .35)
+Minimap = object("Frame", UIParent)
+assert(Q:UpdateTopBar())
+local bar = Q.topBar
+assert(bar:GetHeight() == 24 and bar.padding == 6 and bar.divider:IsShown())
+assert(bar.fill.gradient[2].a == .65 and bar.fill.gradient[3].a == .85)
+assert(style:GetAlpha() == 1 and opacity:GetAlpha() == 1 and divider:GetAlpha() == 1)
+divider:Click()
+assert(not bar.divider:IsShown())
+for _, key in ipairs({"TRANSPARENT", "SOLID", "GRADIENT"}) do
+    style._openMenu()
+    local option = assert(walk(UIParent, function(node)
+        return node._key == key and node:IsVisible() and node:GetScript("OnClick")
+    end))
+    option:Click()
+    assert(Q.db.minimap.topBarStyle == key)
+    if key == "TRANSPARENT" then
+        assert(opacity:GetAlpha() == .35 and bar.fill.gradient[3].a == 0)
+    elseif key == "SOLID" then
+        assert(opacity:GetAlpha() == 1 and bar.fill.gradient[2].a == .75 and bar.fill.gradient[3].a == .75)
+    end
+end
+for _, percent in ipairs({0, 100}) do
+    opacity:SetValue(percent)
+    assert(bar.fill.gradient[2].a == percent / 100 and bar.fill.gradient[3].a == percent / 100)
+end
 barToggle:Click()
+assert(Q:UpdateTopBar() and not bar:IsShown())
+Minimap = nil
 assert(not Q.db.minimap.topBar and anchorSelector:GetAlpha() == 1 and directionSelector:GetAlpha() == 1)
 local weightSelector = find(f.pages.indicators, Q.L.INDICATOR_WEIGHT)._leftRegion._control
 for weight = 0, 3 do

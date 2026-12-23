@@ -117,7 +117,7 @@ local function AddMinimapPage(f, page)
     f.showBorderCheck = MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.SHOW_BORDER, 286, y, function() return QMT.db.minimap.borderEnabled ~= false end, function(v) QMT.db.minimap.borderEnabled = v end, 220, nil, L.BORDER_SIZE_TIP); y = y - 44
 
     f.borderPresetDropdown = MakeControl(f, "minimapDependentControls", UI.CreateDropdown, s, L.BORDER_STYLE, 18, y, 136, 190, MakeBorderOptions(), GetBorderLabel, SetBorderPreset); y = y - 52
-    f.borderSizeSlider = MakeControl(f, "borderDependentControls", UI.CreateSlider, s, L.BORDER_SIZE, 18, y, 136, 220, 1, 12, 1, function() return tonumber(QMT.db.minimap.borderSize) or 3 end, function(v) QMT.db.minimap.borderSize = v end, function(v) return tostring(math.floor(v + 0.5)) end, nil); y = y - 54
+    f.borderSizeSlider = MakeControl(f, "borderDependentControls", UI.CreateSlider, s, L.BORDER_SIZE, 18, y, 136, 220, 1, 12, 1, function() return tonumber(QMT.db.minimap.borderSize) or 1 end, function(v) QMT.db.minimap.borderSize = v end, function(v) return tostring(math.floor(v + 0.5)) end, nil); y = y - 54
     f.minimapScaleSlider = MakeControl(f, "minimapDependentControls", UI.CreateSlider, s, L.MINIMAP_SCALE, 18, y, 136, 220, 0.7, 2.0, 0.05, function() return QMT.db.minimap.scale end, function(v) QMT.db.minimap.scale = v end, function(v) return string.format("%.2f", v) end); y = y - 54
 
     UI.CreateButton(s, L.RESET_MINIMAP_POSITION, UI.ControlX(18, 136), y + 4, 190, 26, function() QMT:ResetMinimapPosition() end, L.RESET_POSITION_TIP)
@@ -182,12 +182,32 @@ local function AddBagPage(f, page)
 end
 
 local function AddIndicatorPage(f, page)
-    local s = UI.CreateSection(page, L.MAP_COMPONENTS, 12, -12, 552, 500, L.MAP_COMPONENTS_DESC)
+    local s = UI.CreateSection(page, L.MAP_COMPONENTS, 12, -12, 552, 468, L.MAP_COMPONENTS_DESC)
     local y = s.contentTop or -58
+    local function RefreshBar()
+        QMT:RefreshTopBarStyle()
+        -- Factory controls already refresh through CommitOptions.
+        if f == QMT.optionsFrame then QMT:RefreshOptionsControlState() end
+    end
     MakeControl(f, "minimapDependentControls", UI.CreateCheck, s, L.TOP_BAR, 18, y,
         function() return QMT.db.minimap.topBar end,
         function(value) QMT.db.minimap.topBar = value end, 230, nil, L.TOP_BAR_TIP)
+    MakeControl(f, "topBarControls", UI.CreateCheck, s, L.TOP_BAR_DIVIDER, 286, y,
+        function() return QMT.db.minimap.topBarDivider end,
+        function(value) QMT.db.minimap.topBarDivider = value end, 220, RefreshBar)
     y = y - 32
+    MakeControl(f, "topBarControls", UI.CreateDropdown, s, L.TOP_BAR_STYLE, 18, y, 132, 170, {
+        {key = "GRADIENT", label = L.TOP_BAR_GRADIENT},
+        {key = "SOLID", label = L.TOP_BAR_SOLID},
+        {key = "TRANSPARENT", label = L.TOP_BAR_TRANSPARENT},
+    }, function() return L["TOP_BAR_" .. QMT.db.minimap.topBarStyle] end,
+    function(value) QMT.db.minimap.topBarStyle = value end, RefreshBar)
+    y = y - 36
+    MakeControl(f, "topBarOpacityControls", UI.CreateSlider, s, L.TOP_BAR_OPACITY, 18, y, 132, 220, 0, 100, 1,
+        function() return QMT.db.minimap.topBarOpacity end,
+        function(value) QMT.db.minimap.topBarOpacity = value end,
+        function(value) return tostring(value) .. "%" end, RefreshBar)
+    y = y - 48
     local anchorOptions = {
         {key = "Q", label = L.INDICATOR_ANCHOR_Q},
         {key = "TOPLEFT", label = L.INDICATOR_ANCHOR_TOPLEFT},
@@ -214,7 +234,7 @@ local function AddIndicatorPage(f, page)
         function(key) QMT.db.minimap.indicatorLayer = key end,
         function() QMT:LayoutIndicatorColumn(); QMT:RequestSmartTopRightSnap() end,
         L.INDICATOR_LAYER_TIP)
-    y = y - 52
+    y = y - 36
     f.indicatorDirectionDropdown = MakeControl(f, "indicatorPositionControls", UI.CreateDropdown, s, L.INDICATOR_DIRECTION, 18, y, 132, 170, {
         {key = "UP", label = L.INDICATOR_UP},
         {key = "DOWN", label = L.INDICATOR_DOWN},
@@ -229,11 +249,11 @@ local function AddIndicatorPage(f, page)
     end,
     function(key) QMT.db.minimap.indicatorDirection = key end,
     function() QMT:LayoutIndicatorColumn(); QMT:RequestSmartTopRightSnap() end, L.INDICATOR_DIRECTION_TIP)
-    y = y - 52
+    y = y - 36
     f.indicatorSizeSlider = MakeControl(f, "minimapDependentControls", UI.CreateSlider, s, L.INDICATOR_SIZE, 18, y, 132, 220, 12, 40, 1,
         function() return QMT:GetUtilityIconSize() end, function(value) QMT:SetIndicatorSize(value) end,
         function(value) return tostring(value) .. " px" end, function() end, L.INDICATOR_SIZE_TIP)
-    y = y - 64
+    y = y - 48
     f.indicatorWeightDropdown = MakeControl(f, "minimapDependentControls", UI.CreateDropdown, s, L.INDICATOR_WEIGHT, 18, y, 132, 170, {
         {key = 0, label = L.INDICATOR_WEIGHT_THIN},
         {key = 1, label = L.INDICATOR_WEIGHT_REGULAR},
@@ -241,17 +261,17 @@ local function AddIndicatorPage(f, page)
         {key = 3, label = L.INDICATOR_WEIGHT_BOLD},
     }, function() return QMT:GetIndicatorWeightLabel() end,
     function(value) QMT:SetIndicatorWeight(value) end, function() end, L.INDICATOR_WEIGHT_TIP)
-    y = y - 64
+    y = y - 36
     f.indicatorSpacingSlider = MakeControl(f, "minimapDependentControls", UI.CreateSlider, s, L.INDICATOR_SPACING, 18, y, 132, 220, 0, 24, 1,
         function() return QMT:GetIndicatorSpacing() end, function(value) QMT:SetIndicatorSpacing(value) end,
         function(value) return tostring(value) .. " px" end, function() end, L.INDICATOR_SPACING_TIP)
-    y = y - 64
+    y = y - 48
     f.indicatorColorModeDropdown = MakeControl(f, "minimapDependentControls", UI.CreateDropdown, s, L.INDICATOR_COLOR, 18, y, 132, 170, {
         {key = "CLASS", label = L.INDICATOR_COLOR_CLASS},
         {key = "CUSTOM", label = L.INDICATOR_COLOR_CUSTOM},
     }, function() return QMT.db.minimap.indicatorColorMode == "CLASS" and L.INDICATOR_COLOR_CLASS or L.INDICATOR_COLOR_CUSTOM end,
     function(key) QMT:SetIndicatorColorMode(key) end, function() QMT:RefreshOptionsControlState() end, L.INDICATOR_COLOR_TIP)
-    y = y - 52
+    y = y - 36
     f.indicatorColorButton = MakeControl(f, "indicatorCustomControls", UI.CreateButton, s, L.INDICATOR_COLOR_PICK, 18, y, 170, 26, function()
         local picker = ColorPickerFrame
         if not picker then return end
@@ -363,6 +383,8 @@ function QMT:RefreshOptionsControlState()
     UI.SetControlsEnabled(f.minimapDependentControls, minimapEnabled)
     UI.SetControlsEnabled(f.flightDependentControls, flightEnabled)
     UI.SetControlsEnabled(f.borderDependentControls, borderEnabled)
+    UI.SetControlsEnabled(f.topBarControls, minimapEnabled and db.minimap.topBar)
+    UI.SetControlsEnabled(f.topBarOpacityControls, minimapEnabled and db.minimap.topBar and db.minimap.topBarStyle ~= "TRANSPARENT")
     UI.SetControlsEnabled(f.indicatorLayerControls, indicatorLayerEnabled)
     UI.SetControlsEnabled(f.indicatorPositionControls, manualIndicators)
     UI.SetControlsEnabled(f.bagDependentControls, bagEnabled)
@@ -571,6 +593,8 @@ function QMT:BuildManagerPage(key, page, context, layout)
         for _, entry in ipairs({{"minimapDependentControls",not QMT.db.minimap.enabled},
             {"flightDependentControls",not QMT.db.minimap.enabled or not QMT.db.minimap.flightCenter},
             {"borderDependentControls",not QMT.db.minimap.enabled or QMT.db.minimap.borderEnabled == false},
+            {"topBarControls",not QMT.db.minimap.enabled or not QMT.db.minimap.topBar},
+            {"topBarOpacityControls",not QMT.db.minimap.enabled or not QMT.db.minimap.topBar or QMT.db.minimap.topBarStyle == "TRANSPARENT"},
             {"indicatorPositionControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar},
             {"indicatorLayerControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar or (QMT.db.minimap.indicatorAnchor or "Q") == "Q"},
             {"bagDependentControls",not QMT.db.bag.enabled},
@@ -587,6 +611,7 @@ function QMT:BuildManagerPage(key, page, context, layout)
     UI.CreateSlider=function(_,label,_,_,_,_,min,max,step,get,set,_,apply,tip)
         local control
         local suffix=(label==L.INDICATOR_SIZE or label==L.INDICATOR_SPACING) and " px" or nil
+        if label == L.TOP_BAR_OPACITY then suffix = "%" end
         control=Row({type="slider",text=label,min=min,max=max,step=step,valueSuffix=suffix,getValue=get,setValue=Commit(set,apply),tooltip=tip,disabled=function() return Disabled(control) end})
         return control
     end

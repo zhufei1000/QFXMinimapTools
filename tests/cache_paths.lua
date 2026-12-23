@@ -9,12 +9,31 @@ loadAddon("Modules/Minimap.lua")
 Q.InvalidateExcludeCache = function() end
 Q.ApplyAll = function() end
 Q:LoadDB()
+assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 1)
+assert(Q.db.minimap.indicatorSize == 16 and not Q.db.minimap.topBar)
+for _, enabled in ipairs({true, false}) do
+    QFXMinimapToolsDB = { minimap = {
+        borderEnabled = enabled, borderSize = 5, borderPreset = "CLASS",
+        indicatorSize = 21, topBar = true, topBarDivider = false,
+        topBarOpacity = 0, topBarStyle = "SOLID",
+    } }
+    Q:LoadDB()
+    local map = Q.db.minimap
+    assert(map.borderEnabled == enabled and map.borderSize == 5 and map.borderPreset == "CLASS")
+    assert(map.indicatorSize == 21 and map.topBar and not map.topBarDivider)
+    assert(map.topBarOpacity == 0 and map.topBarStyle == "SOLID")
+end
+QFXMinimapToolsDB = { minimap = { square = false } }
+Q:LoadDB()
+assert(Q.db.minimap.borderEnabled and Q.db.minimap.borderSize == 3 and Q.db.minimap.indicatorSize == 18)
+assert(Q.db.minimap.topBarStyle == "GRADIENT" and Q.db.minimap.topBarOpacity == 75 and Q.db.minimap.topBarDivider)
 
 -- Nested DB tables must be owned by SavedVariables, not shared with defaults.
 assert(type(Q.db.minimap) == "table" and type(Q.db.bag.pinnedButtons) == "table")
 assert(Q.db.minimap ~= Q.db.bag.pinnedButtons)
 Q.db.minimap.borderColor[1] = 0.123
 Q:ResetDefaults()
+assert(not Q.db.minimap.borderEnabled and Q.db.minimap.borderSize == 1)
 assert(Q.db.minimap.borderColor[1] ~= 0.123, "reset must restore the default border colour")
 
 -- Native frame lists must be cached, but rebuild when a source reference changes.

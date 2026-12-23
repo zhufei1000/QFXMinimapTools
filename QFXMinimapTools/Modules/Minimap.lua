@@ -323,25 +323,43 @@ function QMT:SetNativeMinimapControlsHidden(hidden)
     end
 end
 
-local TOP_BAR_HEIGHT, TOP_BAR_PAD = 28, 4
+local TOP_BAR_HEIGHT, TOP_BAR_PAD = 24, 6
 
 function QMT:GetTopBarSideWidth()
     -- Keep at least 30% of the bar for a title centered on the map.
     return math.max(1, Minimap:GetWidth() * 0.35 - 2 * TOP_BAR_PAD)
 end
 
-local function ApplyTopBarStyle(bar, style)
-    local r, g, b = 0, 0, 0
-    if style then r, g, b = style.r, style.g, style.b end
-
-    -- Keep the header dark for text contrast, even with bright class colors.
-    bar.fill:SetColorTexture(0.065 + r * 0.11, 0.075 + g * 0.11, 0.09 + b * 0.11, 0.97)
-    if bar.fill.SetGradient and CreateColor then
-        bar.fill:SetGradient("VERTICAL",
-            CreateColor(0.035 + r * 0.06, 0.045 + g * 0.06, 0.055 + b * 0.06, 0.98),
-            CreateColor(0.085 + r * 0.13, 0.10 + g * 0.13, 0.12 + b * 0.13, 0.96))
+function QMT:RefreshTopBarStyle()
+    local bar = self.topBar
+    if not bar then return end
+    local db = self.db.minimap
+    local widgets = rawget(_G, "QFXWidgets")
+    local accent = widgets and widgets.Skin and widgets.Skin.accent
+    local r, g, b = 0.29, 0.61, 0.98
+    if accent then r, g, b = accent[1], accent[2], accent[3] end
+    if db.borderEnabled then
+        local style = self:GetBorderStyle()
+        r, g, b = style.r, style.g, style.b
     end
-    bar.divider:SetColorTexture(0.24 + r * 0.42, 0.27 + g * 0.42, 0.31 + b * 0.42, 0.8)
+
+    -- Opacity applies only to the background. Keep labels and icons legible.
+    local opacity = db.topBarStyle == "TRANSPARENT" and 0 or db.topBarOpacity / 100
+    local gradient = db.topBarStyle == "GRADIENT"
+    local red, green, blue = 0.045 + r * 0.06, 0.064 + g * 0.06, 0.095 + b * 0.06
+    if bar.fill.SetGradient and CreateColor then
+        local fade = gradient and math.min(0.10, opacity, 1 - opacity) or 0
+        local lift = gradient and 0.045 or 0
+        bar.fill:SetColorTexture(1, 1, 1, 1)
+        bar.fill:SetGradient("VERTICAL",
+            CreateColor(red - lift, green - lift, blue - lift, opacity - fade),
+            CreateColor(red + lift, green + lift, blue + lift, opacity + fade))
+    else
+        bar.fill:SetColorTexture(red, green, blue, opacity)
+    end
+    bar.highlight:SetColorTexture(0.78, 0.89, 1, opacity * 0.16)
+    bar.divider:SetColorTexture(0.25 + r * 0.45, 0.3 + g * 0.45, 0.38 + b * 0.45, 0.48)
+    bar.divider:SetShown(db.topBarDivider)
 end
 
 function QMT:UpdateTopBar()
@@ -371,6 +389,10 @@ function QMT:UpdateTopBar()
         bar:EnableMouse(false)
         bar.fill = bar:CreateTexture(nil, "BACKGROUND")
         bar.fill:SetAllPoints()
+        bar.highlight = bar:CreateTexture(nil, "BORDER")
+        bar.highlight:SetPoint("TOPLEFT")
+        bar.highlight:SetPoint("TOPRIGHT")
+        bar.highlight:SetHeight(1)
         bar.divider = bar:CreateTexture(nil, "BORDER")
         bar.divider:SetPoint("BOTTOMLEFT")
         bar.divider:SetPoint("BOTTOMRIGHT")
@@ -378,7 +400,7 @@ function QMT:UpdateTopBar()
         self.topBar = bar
         bar:SetScript("OnSizeChanged", function() QMT:RequestAttachedElementRefresh(true) end)
     end
-    ApplyTopBarStyle(self.topBar, db.borderEnabled ~= false and self:GetBorderStyle() or nil)
+    self:RefreshTopBarStyle()
     self.topBar:Show()
     self:UpdateSquareBorderPosition()
     return true
@@ -400,7 +422,7 @@ function QMT:GetSnapInset()
     local db = self.db and self.db.minimap
     local inset = 9
     if db and db.borderEnabled ~= false then
-        inset = math.max((tonumber(db.borderSize) or 3) * 3, 9)
+        inset = math.max((tonumber(db.borderSize) or 1) * 3, 9)
     end
     if self.GetIndicatorSnapInset then
         inset = math.max(inset, self:GetIndicatorSnapInset())
@@ -418,16 +440,17 @@ function QMT:CreateSnapAnchor()
     return anchor
 end
 
-function QMT:UpdateSquareBorderPosition()
+function QMT:UpdateSquareBorderPosition(edgeSize)
     if self.squareBorder and Minimap then
         self.squareBorder:SetFrameStrata("LOW")
         if self.squareBorder.SetFrameLevel and Minimap.GetFrameLevel then
             self.squareBorder:SetFrameLevel(math.max(0, (Minimap:GetFrameLevel() or 1) - 1))
         end
+        edgeSize = edgeSize or (self.runtimeBorderStyle and self.runtimeBorderStyle.edgeSize) or self.db.minimap.borderSize
         self.squareBorder:ClearAllPoints()
         local top = self.topBar and self.topBar:IsShown() and self.topBar or Minimap
-        self.squareBorder:SetPoint("TOPLEFT", top, "TOPLEFT", -3, 3)
-        self.squareBorder:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 3, -3)
+        self.squareBorder:SetPoint("TOPLEFT", top, "TOPLEFT", -edgeSize, edgeSize)
+        self.squareBorder:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", edgeSize, -edgeSize)
     end
 end
 
@@ -957,7 +980,7 @@ end
 
 function QMT:ApplyIndicatorSize(btn)
     if not btn then return end
-    local size = (btn.IconSize or self:GetUtilityIconSize()) * (btn.IconHovered and 1.12 or 1)
+    local size = (btn.IconSize or self:GetUtilityIconSize()) * (btn.IconHovered and not btn.topBarScale and 1.12 or 1)
     if btn.Icon then btn.Icon:SetSize(size, size) end
     if btn.HighlightIcon then btn.HighlightIcon:SetSize(size, size) end
     self:ApplyIndicatorWeight(btn)
@@ -1009,13 +1032,13 @@ end
 
 function QMT:SetIndicatorSize(size)
     if not self.db or not self.db.minimap then return end
-    self.db.minimap.indicatorSize = Clamp(math.floor((tonumber(size) or 18) + 0.5), QFX_UTILITY_ICON_MIN, QFX_UTILITY_ICON_MAX)
+    self.db.minimap.indicatorSize = Clamp(math.floor((tonumber(size) or 16) + 0.5), QFX_UTILITY_ICON_MIN, QFX_UTILITY_ICON_MAX)
     self:RefreshIndicatorAppearance()
     if self.RequestSmartTopRightSnap then self:RequestSmartTopRightSnap() end
 end
 
 function QMT:GetUtilityIconSize()
-    local size = tonumber(self.db and self.db.minimap and self.db.minimap.indicatorSize) or 18
+    local size = tonumber(self.db and self.db.minimap and self.db.minimap.indicatorSize) or 16
     return Clamp(math.floor(size + 0.5), QFX_UTILITY_ICON_MIN, QFX_UTILITY_ICON_MAX)
 end
 
@@ -1102,7 +1125,7 @@ function QMT:GetIndicatorSnapInset()
     -- Only top/right anchors can push icons past the top-right screen edge.
     if normal[1] <= 0 and normal[2] <= 0 then return 0 end
     local iconSize = self:GetUtilityIconSize()
-    local border = (db.square and db.borderEnabled ~= false) and (tonumber(db.borderSize) or 3) or 0
+    local border = (db.square and db.borderEnabled ~= false) and (tonumber(db.borderSize) or 1) or 0
     local extra = (layer == "OUTSIDE" and iconSize or iconSize * 0.5) + border
     local direction = db.indicatorDirection
     local count = 0
@@ -1242,7 +1265,7 @@ end
 function QMT:UpdateCalendarDate(btn, day)
     if not btn or not btn.CalendarDate then return end
     btn.CalendarDay = day
-    local size = (btn.IconSize or self:GetUtilityIconSize()) * (btn.IconHovered and 1.12 or 1)
+    local size = (btn.IconSize or self:GetUtilityIconSize()) * (btn.IconHovered and not btn.topBarScale and 1.12 or 1)
     local d = self.db and self.db.display or {}
     local text = btn.CalendarDate
 
@@ -1345,7 +1368,7 @@ function QMT:LayoutIndicatorColumn(force)
     local bar = self.topBar and self.topBar:IsShown() and self.topBar
     local border = 0
     if minimapDB.square and minimapDB.borderEnabled ~= false then
-        border = tonumber(minimapDB.borderSize) or 3
+        border = tonumber(minimapDB.borderSize) or 1
     end
     local shownMask, sizeSum, count = 0, 0, 0
     for index, key in ipairs(QFX_INDICATOR_ORDER) do
@@ -1380,7 +1403,8 @@ function QMT:LayoutIndicatorColumn(force)
         btn:SetParent(bar or Minimap)
         btn:SetFrameStrata("HIGH")
         btn:SetFrameLevel(level)
-        btn:SetHitRectInsets(-3, -3, -3, -3)
+        local inset = bar and 0 or -3
+        btn:SetHitRectInsets(inset, inset, inset, inset)
         btn:ClearAllPoints()
         btn:SetPoint(point or "CENTER", relativeTo, relativePoint, x, y)
         if btn.IndicatorKey == "tracking" and self.trackingSlotOriginal then
@@ -2623,7 +2647,8 @@ function QMT:ApplyManualMinimapPosition(leavingFlight, skipRefresh)
     local y = mp.y
     if db.topBar then
         local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
-        y = math.min(y, screenHeight - Minimap:GetHeight() / 2 - TOP_BAR_HEIGHT - 3)
+        local border = db.square and db.borderEnabled and db.borderSize or 0
+        y = math.min(y, screenHeight - Minimap:GetHeight() / 2 - TOP_BAR_HEIGHT - border)
     end
     Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mp.x, y)
     self:UpdateSquareBorderPosition()
@@ -3045,7 +3070,7 @@ end
 local function NormaliseBorderStyle(style)
     if type(style) ~= "table" then return nil end
     local edgeFile = style.edgeFile or defaultSquareBorderEdge
-    local edgeSize = tonumber(style.edgeSize or style.borderSize or (QMT.db and QMT.db.minimap and QMT.db.minimap.borderSize) or 3) or 3
+    local edgeSize = tonumber(style.edgeSize or style.borderSize or (QMT.db and QMT.db.minimap and QMT.db.minimap.borderSize) or 1) or 1
     local r, g, b, a
     if type(style.color) == "table" then
         r, g, b, a = style.color[1], style.color[2], style.color[3], style.color[4]
@@ -3132,7 +3157,7 @@ function QMT:GetBorderStyle()
     local key = db.borderPreset or "DARK"
     local preset = self.borderPresets[key]
     local edgeFile = db.borderEdgeFile or (preset and preset.edgeFile) or defaultSquareBorderEdge
-    local edgeSize = tonumber(db.borderSize) or 3
+    local edgeSize = tonumber(db.borderSize) or 1
     local r, g, b, a
 
     local er, eg, eb, ea = nil
@@ -3176,7 +3201,7 @@ function QMT:ApplySquareBorderStyle()
     if not self.squareBorder or not self.db or not self.db.minimap then return end
     local db = self.db.minimap
     if db.borderEnabled == false then
-        if self.topBar and self.topBar:IsShown() then ApplyTopBarStyle(self.topBar) end
+        if self.topBar and self.topBar:IsShown() then self:RefreshTopBarStyle() end
         self.squareBorderStyleState = nil
         self.squareBorder:Hide()
         if self.squareBorderLines then
@@ -3185,7 +3210,7 @@ function QMT:ApplySquareBorderStyle()
         return
     end
     local style = self:GetBorderStyle()
-    local edgeSize = Clamp(tonumber(style.edgeSize or db.borderSize) or 3, 1, 12)
+    local edgeSize = Clamp(tonumber(style.edgeSize or db.borderSize) or 1, 1, 12)
     local r, g, b, a = style.r or 0, style.g or 0, style.b or 0, style.a or 1
     local state = self.squareBorderStyleState
     if state and self.squareBorderLines and state.preset == style.preset
@@ -3193,7 +3218,7 @@ function QMT:ApplySquareBorderStyle()
         and state.r == r and state.g == g and state.b == b and state.a == a then
         return
     end
-    if self.topBar and self.topBar:IsShown() then ApplyTopBarStyle(self.topBar, style) end
+    if self.topBar and self.topBar:IsShown() then self:RefreshTopBarStyle() end
     local newState = {
         preset = style.preset, edgeFile = style.edgeFile, edgeSize = edgeSize,
         r = r, g = g, b = b, a = a,
@@ -3203,6 +3228,7 @@ function QMT:ApplySquareBorderStyle()
     -- textures are dark/pre-colored, so SetBackdropBorderColor can appear to do
     -- nothing. Solid line textures are always tintable and refresh immediately.
     if self.squareBorder.SetBackdrop then self.squareBorder:SetBackdrop(nil) end
+    self:UpdateSquareBorderPosition(edgeSize)
     self:EnsureSquareBorderLines()
     local lines = self.squareBorderLines
     if not lines then return end
@@ -3308,15 +3334,10 @@ function QMT:ApplyMinimapSettings()
 
     if not self.squareBorder then
         self.squareBorder = CreateFrame("Frame", "QFXMinimapToolsSquareBorder", Minimap, BackdropTemplateMixin and "BackdropTemplate")
-        self.squareBorder:SetFrameStrata("LOW")
-        if self.squareBorder.SetFrameLevel and Minimap.GetFrameLevel then
-            self.squareBorder:SetFrameLevel(math.max(0, (Minimap:GetFrameLevel() or 1) - 1))
-        end
-        self.squareBorder:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -3, 3)
-        self.squareBorder:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", 3, -3)
+        self:UpdateSquareBorderPosition()
         self.squareBorder:SetBackdrop({
             edgeFile = defaultSquareBorderEdge,
-            edgeSize = db.borderSize or 3,
+            edgeSize = db.borderSize or 1,
         })
         self.squareBorder:SetBackdropBorderColor(0, 0, 0, 1)
     end

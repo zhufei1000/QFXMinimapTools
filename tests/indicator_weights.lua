@@ -137,7 +137,7 @@ local function checkSlot()
     assert(tracking.Button.parent == tracking and tracking.Button.scripts.OnClick == noop)
     local size = slot.Icon.width * slot.Icon:GetEffectiveScale()
     assert(near(size, tracking.Button.width * tracking.Button:GetEffectiveScale()))
-    if db.topBar then assert(slot.parent == Q.topBar and size <= 24 * Minimap:GetEffectiveScale()) end
+    if db.topBar then assert(slot.parent == Q.topBar and size <= 20 * Minimap:GetEffectiveScale()) end
 end
 Q:ApplyTrackingButtonPosition()
 checkSlot()
@@ -146,6 +146,7 @@ Q.topBar:Show()
 Q:ApplyTrackingButtonPosition(true)
 Q:SetIndicatorSize(40)
 checkSlot()
+assert(near(Q.indicatorButtons.tracking:GetScale(), 0.5))
 db.square = false
 Q:ApplyTrackingButtonPosition(true)
 checkSlot()

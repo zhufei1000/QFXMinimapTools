@@ -18,8 +18,8 @@ local defaults = {
         scale = 1.20,
         unclamp = true,
         hideCompartment = true,
-        borderSize = 3,
-        borderEnabled = true,
+        borderSize = 1,
+        borderEnabled = false,
         borderPreset = "AUTO_SKIN",
         borderColor = {0.18, 0.18, 0.18, 1},
         borderEdgeFile = nil,
@@ -34,10 +34,13 @@ local defaults = {
         snapX = -9,
         snapY = -9,
         topBar = false,
+        topBarStyle = "GRADIENT",
+        topBarOpacity = 75,
+        topBarDivider = true,
         indicatorDirection = "DOWN",
         indicatorAnchor = "Q",
         indicatorLayer = "OUTSIDE",
-        indicatorSize = 18,
+        indicatorSize = 16,
         indicatorSpacing = 4,
         indicatorWeight = 2,
         indicatorColorMode = "CUSTOM",
@@ -121,7 +124,11 @@ local function NormalizeCurrentDB(db)
         and db.minimap.indicatorLayer ~= "INSIDE" then
         db.minimap.indicatorLayer = "OUTSIDE"
     end
-    db.minimap.indicatorSize = math.max(12, math.min(40, math.floor((tonumber(db.minimap.indicatorSize) or 18) + 0.5)))
+    if db.minimap.topBarStyle ~= "SOLID" and db.minimap.topBarStyle ~= "TRANSPARENT" then
+        db.minimap.topBarStyle = "GRADIENT"
+    end
+    db.minimap.topBarOpacity = math.max(0, math.min(100, math.floor((tonumber(db.minimap.topBarOpacity) or 75) + 0.5)))
+    db.minimap.indicatorSize = math.max(12, math.min(40, math.floor((tonumber(db.minimap.indicatorSize) or 16) + 0.5)))
     db.minimap.indicatorSpacing = math.max(0, math.min(24, math.floor((tonumber(db.minimap.indicatorSpacing) or 4) + 0.5)))
     db.minimap.indicatorWeight = math.max(0, math.min(3, math.floor((tonumber(db.minimap.indicatorWeight) or 2) + 0.5)))
     if db.minimap.indicatorColorMode ~= "CLASS" and db.minimap.indicatorColorMode ~= "CUSTOM" then
@@ -132,8 +139,8 @@ local function NormalizeCurrentDB(db)
     for i = 1, 3 do
         db.minimap.indicatorColor[i] = math.max(0, math.min(1, tonumber(iconColor[i]) or 1))
     end
-    if type(db.minimap.borderEnabled) ~= "boolean" then db.minimap.borderEnabled = true end
-    db.minimap.borderSize = math.max(1, math.min(12, tonumber(db.minimap.borderSize) or 3))
+    if type(db.minimap.borderEnabled) ~= "boolean" then db.minimap.borderEnabled = false end
+    db.minimap.borderSize = math.max(1, math.min(12, tonumber(db.minimap.borderSize) or 1))
     -- Keep the user's feature choices across addon updates. Older builds reset
     -- flightCenter whenever the internal DB version changed, which could make the
     -- gathering restriction appear broken after updating the addon.
@@ -197,6 +204,14 @@ function QMT:LoadDB()
     if type(QFXMinimapToolsDB) ~= "table" then
         QFXMinimapToolsDB = DeepCopy(defaults)
     else
+        -- Older profiles can predate these switches. Keep their previous
+        -- implicit values without changing explicit preferences (including false).
+        local map = QFXMinimapToolsDB.minimap
+        if type(map) == "table" and next(map) then
+            if map.borderEnabled == nil then map.borderEnabled = true end
+            if map.borderSize == nil then map.borderSize = 3 end
+            if map.indicatorSize == nil then map.indicatorSize = 18 end
+        end
         MergeDefaults(QFXMinimapToolsDB, defaults)
     end
     self.db = QFXMinimapToolsDB
