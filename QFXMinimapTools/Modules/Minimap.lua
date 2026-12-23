@@ -945,7 +945,7 @@ function QMT:ClearIndicatorClassColorCache()
     classIndicatorColorR, classIndicatorColorG, classIndicatorColorB = nil, nil, nil
 end
 
-local function GetCachedClassColor()
+function QMT:GetCachedClassColor()
     if classIndicatorColorR then return classIndicatorColorR, classIndicatorColorG, classIndicatorColorB end
     local classFile = UnitClass and select(2, UnitClass("player"))
     local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
@@ -957,7 +957,7 @@ end
 function QMT:GetIndicatorColor()
     local db = self.db and self.db.minimap or {}
     if db.indicatorColorMode == "CLASS" then
-        return GetCachedClassColor()
+        return self:GetCachedClassColor()
     end
     return self:GetCustomIndicatorColor()
 end
@@ -1467,7 +1467,7 @@ function QMT:LayoutIndicatorColumn(force)
     end
 
     if anchor == "Q" then
-        -- Existing behavior: grow away from the Q button in the chosen direction.
+        -- Existing behavior: grow away from the bag button in the chosen direction.
         local previous = q or Minimap
         local relativePoint = q and "CENTER" or "LEFT"
         local baseX = q and 0 or -1

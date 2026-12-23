@@ -51,6 +51,8 @@ local defaults = {
         autoClose = false,
         buttonScale = 1.00,
         buttonsPerRow = 8,
+        mainButtonColorMode = "CLASS",
+        mainButtonColor = {1, 1, 1},
         mainButtonOffsetY = 0,
         mainButtonEdge = "LEFT",
         mainButtonOffset = 0,
@@ -154,6 +156,11 @@ local function NormalizeCurrentDB(db)
     end
 
     local bag = db.bag
+    if bag.mainButtonColorMode ~= "CUSTOM" then bag.mainButtonColorMode = "CLASS" end
+    if type(bag.mainButtonColor) ~= "table" then bag.mainButtonColor = {} end
+    for i = 1, 3 do
+        bag.mainButtonColor[i] = math.max(0, math.min(1, tonumber(bag.mainButtonColor[i]) or 1))
+    end
     local hadUpperPins, hadLowerPins
     for name, placement in pairs(bag.pinnedButtons) do
         if placement == "UP" then hadUpperPins = true end

@@ -170,6 +170,9 @@ Q:ToggleOptions()
 assert(Q.optionsFrame:IsShown(), "first toggle must open the settings")
 assert(routes == 0, "native settings must not redirect into manager")
 if mode == "late" then attachManager(); Q:ShowOptions() end
+ColorPickerFrame = object("Frame", UIParent)
+function ColorPickerFrame:GetColorRGB() return .1, .3, .5 end
+function ColorPickerFrame:SetupColorPickerAndShow(cfg) self.cfg = cfg end
 if mode == "legacy" or mode == "failed" then
     assert(not QFXWidgets and #templates > 0)
     assert(loads == (mode == "failed" and 1 or 0))
@@ -189,6 +192,17 @@ if mode == "legacy" or mode == "failed" then
     selector.qfxMenu.children[1]:Click()
     assert(Q.db.minimap.indicatorWeight == 0 and selector:GetText() == Q.L.INDICATOR_WEIGHT_THIN,
         "legacy selector must retain the zero-valued Thin option")
+    local modeButton, choose = Q.optionsFrame.bagColorModeDropdown, Q.optionsFrame.bagColorButton
+    assert(modeButton:GetText() == Q.L.INDICATOR_COLOR_CLASS and not choose:IsEnabled())
+    modeButton.qfxMenu.children[2]:Click()
+    assert(choose:IsEnabled() and Q.db.bag.mainButtonColorMode == "CUSTOM")
+    choose:Click()
+    ColorPickerFrame.cfg.swatchFunc()
+    assert(Q.db.bag.mainButtonColor[2] == .3 and Q.db.minimap.indicatorColor[2] == 1)
+    ColorPickerFrame.cfg.cancelFunc()
+    assert(Q.db.bag.mainButtonColor[2] == 1)
+    modeButton.qfxMenu.children[1]:Click()
+    assert(not choose:IsEnabled())
     local picker = Q.optionsFrame.pinnedButtonsDropdown
     local position = Q.optionsFrame.pinnedPositionDropdown
     assert(position:GetText() == Q.L.BUTTON_BELOW_Q)
@@ -313,6 +327,20 @@ Q.db.minimap.enabled = false; Q:RefreshOptionsControlState()
 assert(weightSelector:GetAlpha() == .35)
 Q.db.minimap.enabled = true; Q:RefreshOptionsControlState()
 nav("bag")
+local colorRow = find(f.pages.bag, Q.L.BAG_BUTTON_COLOR)._leftRegion
+local colorMode = colorRow._control
+local resetColor, swatch = colorRow._dimTargets[1], colorRow._dimTargets[2]
+assert(colorMode._label:GetText() == Q.L.INDICATOR_COLOR_CLASS and not swatch:IsShown())
+colorMode._openMenu()
+colorMode._menu._rows[2]:Click()
+assert(Q.db.bag.mainButtonColorMode == "CUSTOM" and swatch:IsShown())
+swatch:Click()
+ColorPickerFrame.cfg.swatchFunc()
+assert(Q.db.bag.mainButtonColor[1] == .1 and Q.db.minimap.indicatorColor[1] == 1)
+ColorPickerFrame.cfg.cancelFunc()
+assert(Q.db.bag.mainButtonColor[1] == 1)
+resetColor:Click()
+assert(Q.db.bag.mainButtonColorMode == "CLASS" and not swatch:IsShown())
 local pins = find(f.pages.bag, Q.L.PINNED_BUTTONS)._leftRegion._control
 local position = find(f.pages.bag, Q.L.PINNED_BUTTON_POSITION)._leftRegion._control
 assert(position._label:GetText() == Q.L.BUTTON_BELOW_Q)
@@ -337,7 +365,7 @@ pins._menu._rows[1]:Click()
 assert(not Q:IsButtonPinned(addonButtonName) and pins._label:GetText() == Q.L.BUTTON_NONE_SELECTED)
 pins._closeMenu()
 Q.db.bag.enabled = false; Q:RefreshOptionsControlState()
-assert(pins:GetAlpha() == .35 and position:GetAlpha() == .35)
+assert(pins:GetAlpha() == .35 and position:GetAlpha() == .35 and colorMode:GetAlpha() == .35)
 assert(find(f.pages.bag, Q.L.BUTTON_SCALE)._leftRegion._control:GetAlpha() == .35)
 assert(find(f.pages.bag, Q.L.EXCLUDE)._leftRegion._control:GetAlpha() == .35)
 Q.db.bag.enabled = true; Q:RefreshOptionsControlState()
@@ -384,7 +412,10 @@ for _ = 1, 4 do
     end
 end
 assert(#UISpecialFrames == 1)
--- Exercise all four Q states using real click, hide and drag callbacks.
+-- Check the actual texture tint and direction through hover, click, hide and drag.
+UnitClass = function() return "Mage", "MAGE" end
+RAID_CLASS_COLORS = { MAGE = { r = .25, g = .8, b = 1 } }
+function methods:SetVertexColor(...) self.tint = {...} end
 Minimap = object("Frame", UIParent)
 Minimap:SetSize(198, 198)
 GameTooltip.AddLine = noop
@@ -397,21 +428,35 @@ local trigger, bag = Q.bagButton, Q.bagFrame
 assert(trigger:GetWidth() == 22 and trigger:GetHeight() == 22)
 assert(table.concat(trigger.insets, ",") == "-8,-8,-8,-8")
 assert(trigger.qfxIcon:GetTexture():find("QButton.blp", 1, true))
-local function checkArt(x, y)
-    local uv = trigger.qfxIcon.uv
-    assert(uv[1] == x / 256 and uv[2] == (x + 112) / 256)
-    assert(uv[3] == y / 256 and uv[4] == (y + 112) / 256)
+local function checkColor(r, g, b)
+    local tint = trigger.qfxIcon.tint
+    assert(tint[1] == r and tint[2] == g and tint[3] == b)
 end
-checkArt(8, 8)
+checkColor(.25, .8, 1)
+Q:SetBagButtonColorMode("CUSTOM")
+Q:SetBagButtonColor(.6, .4, .2)
+Q:SetIndicatorColor(1, 0, 0)
+checkColor(.6, .4, .2)
+Q:SetBagButtonColorMode("CLASS")
+checkColor(.25, .8, 1)
+Q:SetBagButtonColorMode("CUSTOM")
+checkColor(.6, .4, .2)
+local function checkArt(open, shift)
+    local uv = trigger.qfxIcon.uv
+    assert(uv[1] == (open and 27 or 5) / 32 and uv[2] == (open and 5 or 27) / 32)
+    assert(uv[3] == 5 / 32 and uv[4] == 27 / 32 and trigger.qfxIcon.point[4] == shift)
+    checkColor(.6, .4, .2)
+end
+checkArt(false, 0)
 trigger:GetScript("OnEnter")(trigger)
-checkArt(136, 8)
+checkArt(false, -1)
 trigger:Click()
 assert(bag:IsShown())
-checkArt(136, 136)
+checkArt(true, 1)
 trigger:GetScript("OnLeave")(trigger)
-checkArt(8, 136)
+checkArt(true, 0)
 Q:CloseBag()
-checkArt(8, 8)
+checkArt(false, 0)
 local optionsClicked, cursorY = false, 100
 Q.ToggleOptions = function() optionsClicked = true end
 trigger:GetScript("OnClick")(trigger, "RightButton")
@@ -431,5 +476,5 @@ trigger:Click()
 Q.IsOutdoorFlightCenterActive = function() return true end
 Q:PlaceBagButton()
 assert(not trigger:IsShown() and not bag:IsShown())
-checkArt(8, 8)
-print("PASS: " .. mode .. " " .. locale .. (forever and " forever" or " retail") .. ": Q button, seven pages, chrome, contacts, native entry, state, combat, locale and cleanup")
+checkArt(false, 0)
+print("PASS: " .. mode .. " " .. locale .. (forever and " forever" or " retail") .. ": expand button, seven pages, chrome, contacts, native entry, state, combat, locale and cleanup")

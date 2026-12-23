@@ -192,7 +192,7 @@ local Q_ICON_SIZE = 16
 local pinnedTextureHooks = setmetatable({}, { __mode = "k" })
 
 local function ApplyBagButtonHitPadding(button, pinTails)
-    -- A pinned column uses the space normally reserved for Q's larger hit area.
+    -- A pinned column uses the space normally reserved for the trigger's larger hit area.
     local top = pinTails and pinTails.UP and 0 or -Q_HIT_PADDING
     local bottom = pinTails and pinTails.DOWN and 0 or -Q_HIT_PADDING
     button:SetHitRectInsets(-Q_HIT_PADDING, -Q_HIT_PADDING, top, bottom)
@@ -262,12 +262,40 @@ function QMT:RequestBagLayout()
     if C_Timer and C_Timer.After then C_Timer.After(0, QFXFlushBagLayout) else QFXFlushBagLayout() end
 end
 
--- Each state uses 112 px of a 128 px cell in the 256 px atlas.
--- Only the texture changes. The hit area and pinned column stay fixed.
+function QMT:GetCustomBagButtonColor()
+    local color = self.db.bag.mainButtonColor
+    return color[1], color[2], color[3]
+end
+
+function QMT:RefreshBagButtonColor()
+    local button = self.bagButton
+    if not button then return end
+    local r, g, b
+    if self.db.bag.mainButtonColorMode == "CUSTOM" then
+        r, g, b = self:GetCustomBagButtonColor()
+    else
+        r, g, b = self:GetCachedClassColor()
+    end
+    button.qfxIcon:SetVertexColor(r, g, b, 1)
+end
+
+function QMT:SetBagButtonColorMode(mode)
+    self.db.bag.mainButtonColorMode = mode == "CUSTOM" and "CUSTOM" or "CLASS"
+    self:RefreshBagButtonColor()
+end
+
+function QMT:SetBagButtonColor(r, g, b)
+    self.db.bag.mainButtonColor = {Clamp(r, 0, 1), Clamp(g, 0, 1), Clamp(b, 0, 1)}
+    self:RefreshBagButtonColor()
+end
+
+-- The bag always extends left. Mirror only the artwork when it is open.
 local function UpdateBagButtonArt(button)
-    local left = button.qfxHovered and 136 / 256 or 8 / 256
-    local top = button.qfxOpen and 136 / 256 or 8 / 256
-    button.qfxIcon:SetTexCoord(left, left + 112 / 256, top, top + 112 / 256)
+    local left, right = 5 / 32, 27 / 32
+    if button.qfxOpen then left, right = right, left end
+    button.qfxIcon:SetTexCoord(left, right, 5 / 32, 27 / 32)
+    local shift = button.qfxHovered and (button.qfxOpen and 1 or -1) or 0
+    button.qfxIcon:SetPoint("CENTER", button, "CENTER", shift, 0)
 end
 
 function QMT:CreateBagFrames()
@@ -279,11 +307,11 @@ function QMT:CreateBagFrames()
     button:SetFrameLevel(300)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
-    -- The Q trigger can be dragged vertically along the left edge. Its saved
+    -- The bag trigger can be dragged vertically along the left edge. Its saved
     -- offset decides whether the bag opens upward or downward from the button.
 
     button.qfxIcon = button:CreateTexture(nil, "ARTWORK")
-    button.qfxIcon:SetAllPoints(button)
+    button.qfxIcon:SetSize(22, 22)
     button.qfxIcon:SetTexture("Interface\\AddOns\\QFXMinimapTools\\Media\\QButton.blp")
     UpdateBagButtonArt(button)
 
@@ -329,6 +357,7 @@ function QMT:CreateBagFrames()
         if QMT.bagPinFrame then QMT.bagPinFrame:Hide() end
     end)
     self.bagButton = button
+    self:RefreshBagButtonColor()
 
     local bag = CreateFrame("Frame", "QFXMinimapToolsBag", UIParent)
     bag:SetFrameStrata(BAG_FRAME_STRATA)
@@ -462,7 +491,7 @@ function QMT:PlaceBagButton()
     if not self.bagButton or not Minimap then return end
     local db = self.db.bag
     local flightActive = self.IsOutdoorFlightCenterActive and self:IsOutdoorFlightCenterActive()
-    -- The Q trigger stays on the left edge; only its vertical offset is
+    -- The bag trigger stays on the left edge; only its vertical offset is
     -- free so the bag can open upward or downward from the button.
     db.mainButtonEdge = "LEFT"
     db.mainButtonOffset = 0
@@ -772,7 +801,7 @@ function QMT:LayoutBag()
 
     self.bagFrame:SetSize(width, height)
     self.bagFrame:ClearAllPoints()
-    -- EUI-style expansion: when the Q trigger sits in the lower half of the
+    -- EUI-style expansion: when the bag trigger sits in the lower half of the
     -- minimap, the grid grows upward; otherwise it keeps growing downward.
     -- Either way the icons stay outside the map on the left.
     local upward = self:IsBagExpandingUpward()
@@ -795,7 +824,7 @@ function QMT:LayoutBag()
         cellFrame:SetSize(cell, cell)
         activeCells[button] = true
         if upward then
-            -- Start at the bottom edge so the first button stays nearest the Q.
+            -- Start at the bottom edge so the first button stays nearest the trigger.
             cellFrame:SetPoint("BOTTOMRIGHT", self.bagFrame, "BOTTOMRIGHT", -col * cell, row * cell)
         else
             cellFrame:SetPoint("TOPRIGHT", self.bagFrame, "TOPRIGHT", -col * cell, -row * cell)
@@ -942,6 +971,7 @@ end
 
 function QMT:ApplyBagSettings()
     self:CreateBagFrames()
+    self:RefreshBagButtonColor()
     self:PlaceBagButton()
     if not self.db.bag.enabled then
         self:CloseBag()

@@ -11,6 +11,11 @@ Q.ApplyAll = function() end
 Q:LoadDB()
 assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 1)
 assert(Q.db.minimap.indicatorSize == 16 and not Q.db.minimap.topBar)
+assert(Q.db.bag.mainButtonColorMode == "CLASS")
+Q.db.bag.mainButtonColorMode, Q.db.bag.mainButtonColor = "CUSTOM", {.2, .3, .4}
+Q:LoadDB()
+assert(Q.db.bag.mainButtonColorMode == "CUSTOM" and Q.db.bag.mainButtonColor[3] == .4)
+assert(Q.db.minimap.indicatorColor[3] == 1)
 for _, enabled in ipairs({true, false}) do
     QFXMinimapToolsDB = { minimap = {
         square = false, enabled = enabled, scale = 1.45,
@@ -19,7 +24,7 @@ for _, enabled in ipairs({true, false}) do
         topBarOpacity = 0, topBarStyle = "SOLID",
     } }
     Q:LoadDB()
-    assert(Q.db.minimap.square == true)
+    assert(Q.db.minimap.square == true and Q.db.bag.mainButtonColorMode == "CLASS")
     Q:LoadDB()
     local map = Q.db.minimap
     assert(map.square == true and map.enabled == enabled and map.scale == 1.45)

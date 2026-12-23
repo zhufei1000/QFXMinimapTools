@@ -146,11 +146,58 @@ local function GetPinnedButtonsSummary()
     return string.format(L.BUTTON_COUNT_SELECTED, count)
 end
 
+local function PickIconColor(getColor, setColor)
+    local picker = ColorPickerFrame
+    if not picker then return end
+    local r, g, b = getColor(QMT)
+    local function Apply()
+        local nr, ng, nb = picker:GetColorRGB()
+        setColor(QMT, nr, ng, nb)
+    end
+    local function Cancel() setColor(QMT, r, g, b) end
+    picker:Hide()
+    if picker.SetupColorPickerAndShow then
+        picker:SetupColorPickerAndShow({r = r, g = g, b = b, hasOpacity = false, swatchFunc = Apply, cancelFunc = Cancel})
+    else
+        picker.func, picker.cancelFunc = Apply, Cancel
+        picker.hasOpacity = false
+        picker:SetColorRGB(r, g, b)
+        picker:Show()
+    end
+end
+
+local function AddBagButtonColor(f, s, y)
+    local function Mode() return QMT.db.bag.mainButtonColorMode end
+    local function SetMode(mode) QMT:SetBagButtonColorMode(mode) end
+    local labels = { CLASS = L.INDICATOR_COLOR_CLASS, CUSTOM = L.INDICATOR_COLOR_CUSTOM }
+    if f.colorModeRow then
+        f.colorModeRow({
+            type = "colorMode", text = L.BAG_BUTTON_COLOR, tooltip = L.BAG_BUTTON_COLOR_TIP,
+            modes = labels, order = {"CLASS", "CUSTOM"}, customKey = "CUSTOM", width = 150,
+            getMode = Mode, setMode = SetMode, defaultMode = "CLASS", resetTooltip = L.BAG_COLOR_RESET,
+            getColor = function() return QMT:GetCustomBagButtonColor() end,
+            setColor = function(r, g, b) QMT:SetBagButtonColor(r, g, b) end,
+            disabled = function() return not QMT.db.bag.enabled end,
+        })
+        return
+    end
+    f.bagColorModeDropdown = MakeControl(f, "bagDependentControls", UI.CreateDropdown, s,
+        L.BAG_BUTTON_COLOR, 18, y, 184, 164, {
+            {key = "CLASS", label = labels.CLASS}, {key = "CUSTOM", label = labels.CUSTOM},
+        }, function() return labels[Mode()] end, SetMode, function() QMT:RefreshOptionsControlState() end, L.BAG_BUTTON_COLOR_TIP)
+    f.bagColorButton = MakeControl(f, "bagCustomControls", UI.CreateButton, s,
+        L.INDICATOR_COLOR_PICK, 394, y, 132, 26, function()
+            PickIconColor(QMT.GetCustomBagButtonColor, QMT.SetBagButtonColor)
+        end, L.BAG_BUTTON_COLOR_TIP)
+end
+
 local function AddBagPage(f, page)
     local s = UI.CreateSection(page, L.BUTTONS, 12, -12, 552, 474, L.BUTTONS_DESC or "")
     local y = s.contentTop or -58
     f.collectButtonsCheck = UI.CreateCheck(s, L.COLLECT_BUTTONS, 18, y, function() return QMT.db.bag.enabled end, function(v) QMT.db.bag.enabled = v end, 360); y = y - 30
-    f.autoCloseCheck = MakeControl(f, "bagDependentControls", UI.CreateCheck, s, L.AUTO_CLOSE, 18, y, function() return QMT.db.bag.autoClose end, function(v) QMT.db.bag.autoClose = v end, 360); y = y - 42
+    f.autoCloseCheck = MakeControl(f, "bagDependentControls", UI.CreateCheck, s, L.AUTO_CLOSE, 18, y, function() return QMT.db.bag.autoClose end, function(v) QMT.db.bag.autoClose = v end, 360); y = y - 34
+    AddBagButtonColor(f, s, y)
+    y = y - 36
 
     local items = {}
     local function RefreshItems()
@@ -168,12 +215,12 @@ local function AddBagPage(f, page)
         L.PINNED_BUTTON_POSITION, 18, y, 184, 220, positions,
         function() return QMT.db.bag.pinnedDirection == "UP" and L.BUTTON_ABOVE_Q or L.BUTTON_BELOW_Q end,
         function(direction) QMT:SetPinnedButtonDirection(direction) end, AlreadyApplied)
-    y = y - 42
+    y = y - 36
     f.buttonScaleSlider = MakeControl(f, "bagDependentControls", UI.CreateSlider, s, L.BUTTON_SCALE, 18, y, 132, 220, 0.7, 1.4, 0.05, function() return QMT.db.bag.buttonScale end, function(v) QMT.db.bag.buttonScale = v end, function(v) return string.format("%.2f", v) end); y = y - 56
-    f.buttonsPerRowSlider = MakeControl(f, "bagDependentControls", UI.CreateSlider, s, L.BUTTONS_PER_ROW, 18, y, 132, 220, 1, 10, 1, function() return QMT.db.bag.buttonsPerRow end, function(v) QMT.db.bag.buttonsPerRow = v end, function(v) return tostring(v) end); y = y - 60
+    f.buttonsPerRowSlider = MakeControl(f, "bagDependentControls", UI.CreateSlider, s, L.BUTTONS_PER_ROW, 18, y, 132, 220, 1, 10, 1, function() return QMT.db.bag.buttonsPerRow end, function(v) QMT.db.bag.buttonsPerRow = v end, function(v) return tostring(v) end); y = y - 54
 
     UI.CreateButton(s, L.RESCAN, 18, y, 128, 26, function() QMT:RescanButtons(true) end)
-    y = y - 48
+    y = y - 38
     f.excludeEditBox = MakeControl(f, "bagDependentControls", UI.CreateEditBox, s, L.EXCLUDE, 18, y, 132, 340, function() return QMT.db.bag.exclude or "" end, function(v) QMT.db.bag.exclude = v; QMT:InvalidateExcludeCache() end, function() QMT:RestoreCollectedButtons(); QMT:ApplyAll() end)
     y = y - 44
     UI.CreateFont(s, "GameFontDisableSmall", L.BAG_POSITION_TIP, "TOPLEFT", 18, y, 506)
@@ -271,23 +318,7 @@ local function AddIndicatorPage(f, page)
     function(key) QMT:SetIndicatorColorMode(key) end, function() QMT:RefreshOptionsControlState() end, L.INDICATOR_COLOR_TIP)
     y = y - 36
     f.indicatorColorButton = MakeControl(f, "indicatorCustomControls", UI.CreateButton, s, L.INDICATOR_COLOR_PICK, 18, y, 170, 26, function()
-        local picker = ColorPickerFrame
-        if not picker then return end
-        local r, g, b = QMT:GetCustomIndicatorColor()
-        local function Apply()
-            local nr, ng, nb = picker:GetColorRGB()
-            QMT:SetIndicatorColor(nr, ng, nb)
-        end
-        local function Cancel() QMT:SetIndicatorColor(r, g, b) end
-        picker:Hide()
-        if picker.SetupColorPickerAndShow then
-            picker:SetupColorPickerAndShow({r = r, g = g, b = b, hasOpacity = false, swatchFunc = Apply, cancelFunc = Cancel})
-        else
-            picker.func, picker.cancelFunc = Apply, Cancel
-            picker.hasOpacity = false
-            picker:SetColorRGB(r, g, b)
-            picker:Show()
-        end
+        PickIconColor(QMT.GetCustomIndicatorColor, QMT.SetIndicatorColor)
     end, L.INDICATOR_COLOR_TIP)
     f.indicatorColorReset = MakeControl(f, "indicatorCustomControls", UI.CreateButton, s, L.INDICATOR_COLOR_RESET, 200, y, 142, 26, function()
         if ColorPickerFrame then ColorPickerFrame:Hide() end
@@ -386,6 +417,7 @@ function QMT:RefreshOptionsControlState()
     UI.SetControlsEnabled(f.indicatorLayerControls, indicatorLayerEnabled)
     UI.SetControlsEnabled(f.indicatorPositionControls, manualIndicators)
     UI.SetControlsEnabled(f.bagDependentControls, bagEnabled)
+    UI.SetControlsEnabled(f.bagCustomControls, bagEnabled and db.bag.mainButtonColorMode == "CUSTOM")
     if f.pinnedButtonsDropdown then f.pinnedButtonsDropdown:SetText(GetPinnedButtonsSummary()) end
     UI.SetControlsEnabled(f.indicatorCustomControls, minimapEnabled and db.minimap.indicatorColorMode ~= "CLASS")
     if f.borderPresetDropdown and self.RefreshBorderPresetControls then self:RefreshBorderPresetControls() end
@@ -526,7 +558,7 @@ function QMT:RegisterSettingsCategory()
     if self.settingsRegistered then return true end
 
     -- WoW Forever deliberately stays out of the Blizzard Settings frame; the
-    -- addon is configured through the Q right-click, /qfmt, or QFX Addon Manager.
+    -- addon is configured by right-clicking the expand button, /qfmt, or QFX Addon Manager.
     if self.IsForever and self:IsForever() then
         self.settingsRegistered = true
         return false
@@ -583,6 +615,7 @@ function QMT:BuildManagerPage(key, page, context, layout)
         local frame=layout:Row(cfg)
         return frame._leftRegion and frame._leftRegion._control or frame
     end
+    if context.Widgets.Skin and context.Widgets.Skin.colorMode then controls.colorModeRow = Row end
     UI.CreateSection=function(_,title,_,_,_,_,note) layout:Section(title,note); return {contentTop=0} end
     local function Commit(set, apply)
         return function(v) set(v); QMT:CommitOptions(apply) end
@@ -596,6 +629,7 @@ function QMT:BuildManagerPage(key, page, context, layout)
             {"indicatorPositionControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar},
             {"indicatorLayerControls",not QMT.db.minimap.enabled or QMT.db.minimap.topBar or (QMT.db.minimap.indicatorAnchor or "Q") == "Q"},
             {"bagDependentControls",not QMT.db.bag.enabled},
+            {"bagCustomControls",not QMT.db.bag.enabled or QMT.db.bag.mainButtonColorMode ~= "CUSTOM"},
             {"indicatorCustomControls",not QMT.db.minimap.enabled or QMT.db.minimap.indicatorColorMode == "CLASS"}}) do
             if entry[2] then for _, item in ipairs(controls[entry[1]] or {}) do if item==control then return true end end end
         end
