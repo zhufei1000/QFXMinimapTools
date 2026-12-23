@@ -37,7 +37,15 @@ loadAddon("Core/Defaults.lua"); Q:LoadDB()
 loadAddon("Modules/Minimap.lua")
 local layoutIndicators = Q.LayoutIndicatorColumn
 Q.LayoutIndicatorColumn = noop
-Q.ApplyFontStringFont = noop
+STANDARD_TEXT_FONT = "Fonts/FRIZQT__.TTF"
+function methods:SetFont(path, size)
+    self.fontPath, self.fontSize = path, size
+    return true
+end
+function methods:GetStringWidth()
+    self.measurements = (self.measurements or 0) + 1
+    return #self.text * self.fontSize * (self.fontPath == "wide.ttf" and 0.69 or 0.61)
+end
 local names = { calendar = "Calendar", mail = "Mail", crafting = "Hammer", tracking = "Magnifier" }
 local function near(a, b) return math.abs(a - b) < 0.00001 end
 for key, name in pairs(names) do
@@ -66,7 +74,34 @@ for key, name in pairs(names) do
     Q:SetIndicatorColor(0.2, 0.4, 0.6)
     assert(btn.Icon.color[1] == 0.2 and btn.HighlightIcon.color[3] == 0.6)
     if btn.CalendarDate then
+        local dateText = btn.CalendarDate
+        for _, size in ipairs({16, 12, 18, 24, 40}) do
+            Q:SetIndicatorSize(size)
+            for day = 1, 31 do
+                Q:UpdateCalendarDate(btn, day)
+                assert(dateText.shown and dateText.text == tostring(day))
+                assert(dateText.height == 0 and dateText.width == 0, "let the calendar date use its natural line box")
+                assert(dateText:GetStringWidth() <= size * 14 / 24, "two digits must fit between the side strokes")
+                assert(dateText.point[2] == btn.Icon and near(dateText.point[5], -size * 3 / 24))
+                local count = dateText.measurements
+                Q:UpdateCalendarDate(btn, day)
+                assert(dateText.measurements == count, "unchanged date should not trigger another measurement")
+                Q:SetIndicatorHovered(btn, true)
+                assert(near(dateText.point[5], -btn.Icon.width * 3 / 24))
+                Q:SetIndicatorHovered(btn, false)
+            end
+        end
+        btn.topBarScale = 0.5
+        Q:SetIndicatorHovered(btn, true)
+        assert(dateText.text == "31" and near(dateText.point[5], -btn.width * 3 / 24))
+        Q:SetIndicatorHovered(btn, false)
+        btn.topBarScale = nil
+        Q.db.display.font = "wide.ttf"
         Q:UpdateCalendarDate(btn, 28)
+        assert(dateText.fontPath == "wide.ttf" and dateText:GetStringWidth() <= btn.width * 14 / 24)
+        Q.db.display.font = "AUTO"
+        Q:UpdateCalendarDate(btn, 28)
+        assert(dateText.fontPath == STANDARD_TEXT_FONT)
         local text, width, x, y = btn.CalendarDate.text, btn.CalendarDate.width, btn.CalendarDate.point[4], btn.CalendarDate.point[5]
         Q:SetIndicatorWeight(0); Q:SetIndicatorWeight(3)
         assert(btn.CalendarDate.text == text and btn.CalendarDate.width == width
@@ -87,7 +122,7 @@ for _, locale in ipairs({ "enUS", "zhCN", "zhTW" }) do
         assert(type(Q:GetIndicatorWeightLabel()) == "string" and #Q:GetIndicatorWeightLabel() > 0)
     end
 end
-print("PASS: four weights, four sizes, four icons, UV/highlight/hover/color/date, persisted values, labels and eight textures")
+print("PASS: four weights, four icons, UV/highlight/hover/color, days 1-31 at five sizes, labels and eight textures")
 
 -- Both native dropdowns stay parented to the cluster, outside the scaled map.
 unpack = unpack or table.unpack

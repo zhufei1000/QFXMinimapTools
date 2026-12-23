@@ -1282,32 +1282,33 @@ function QMT:UpdateCalendarDate(btn, day)
     local d = self.db and self.db.display or {}
     local text = btn.CalendarDate
 
-    -- Hovering an icon calls this on every enter/leave. Re-applying the font,
-    -- anchors and text each time churns the client's font layout for no change.
-    local fontSource = d.font
-    local font = btn.__qfxCalendarFont
-    if not btn.__qfxCalendarFontResolved or btn.__qfxCalendarFontSource ~= fontSource then
-        btn.__qfxCalendarFontResolved = true
-        btn.__qfxCalendarFontSource = fontSource
-        font = self.ResolveFontPath(fontSource)
-        btn.__qfxCalendarFont = font
-        btn.__qfxCalendarFontSize = nil
-    end
-    local fontSize = math.floor(size * 0.48 + 0.5)
-    if btn.__qfxCalendarFontSize ~= fontSize then
-        btn.__qfxCalendarFontSize = fontSize
-        self.ApplyFontStringFont(text, font, fontSize, "")
-    end
-    if btn.__qfxCalendarGeometrySize ~= size then
-        btn.__qfxCalendarGeometrySize = size
+    local sizeChanged = btn.__qfxCalendarGeometrySize ~= size
+    local dayChanged = btn.__qfxCalendarDay ~= day
+    if sizeChanged then
+        -- Center on the empty calendar body. A fixed height of 10/24 of
+        -- the icon can clip the entire line, including single-digit days.
         text:ClearAllPoints()
-        -- The blank body spans y=10..20 in the original 24x24 vector.
         text:SetPoint("CENTER", btn.Icon, "CENTER", 0, -size * 3 / 24)
-        text:SetSize(size * 14 / 24, size * 10 / 24)
+        btn.__qfxCalendarGeometrySize = size
     end
-    if btn.__qfxCalendarDay ~= day then
-        btn.__qfxCalendarDay = day
+    if dayChanged then
         text:SetText(tostring(day))
+        btn.__qfxCalendarDay = day
+    end
+    local fontSource = d.font or "AUTO"
+    if dayChanged or sizeChanged or btn.__qfxCalendarFontSource ~= fontSource then
+        local font = self.ResolveFontPath(fontSource)
+        local fontSize = math.floor(size * 0.48 + 0.5)
+        local applied = self.ApplyFontStringFont(text, font, fontSize, "")
+        -- Leave the line box unconstrained. Fit wide numerals to the space
+        -- between the side strokes using the actual client font.
+        local width = text:GetStringWidth()
+        local available = size * 14 / 24
+        if applied and not (issecretvalue and issecretvalue(width)) and width > available then
+            local fitted = math.max(5, math.floor(fontSize * available / width))
+            self.ApplyFontStringFont(text, applied, fitted, "")
+        end
+        btn.__qfxCalendarFontSource = applied and fontSource or nil
     end
     text:Show()
 end
