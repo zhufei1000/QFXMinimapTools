@@ -8,7 +8,26 @@ loadAddon("Core/Defaults.lua")
 loadAddon("Modules/Minimap.lua")
 Q.InvalidateExcludeCache = function() end
 Q.ApplyAll = function() end
+local function checkIndicatorDefaults()
+    local map = Q.db.minimap
+    assert(map.indicatorColorMode == "CLASS" and map.indicatorAnchor == "Q" and map.indicatorDirection == "UP")
+end
 Q:LoadDB()
+checkIndicatorDefaults()
+local map = Q.db.minimap
+assert(map.borderOpacity == 75)
+for _, pair in ipairs({{-1, 0}, {0, 0}, {10.8, 11}, {73, 73}, {101, 100}}) do
+    map.borderOpacity = pair[1]
+    Q:LoadDB()
+    assert(Q.db.minimap.borderOpacity == pair[2])
+end
+map.indicatorColorMode, map.indicatorAnchor, map.indicatorDirection = "CUSTOM", "TOPLEFT", "DOWN"
+Q:LoadDB()
+assert(Q.db.minimap.indicatorColorMode == "CUSTOM" and Q.db.minimap.indicatorAnchor == "TOPLEFT"
+    and Q.db.minimap.indicatorDirection == "DOWN")
+map.indicatorColorMode, map.indicatorAnchor, map.indicatorDirection = "bad", "bad", "bad"
+Q:LoadDB()
+checkIndicatorDefaults()
 assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 1)
 assert(Q.db.minimap.indicatorSize == 16 and not Q.db.minimap.topBar)
 assert(Q.db.bag.mainButtonColorMode == "CLASS")
@@ -32,17 +51,27 @@ for _, enabled in ipairs({true, false}) do
     assert(map.indicatorSize == 21 and map.topBar and not map.topBarDivider)
     assert(map.topBarOpacity == 0 and map.topBarStyle == "SOLID")
 end
+-- Each missing border preference inherits the default independently.
+QFXMinimapToolsDB = { minimap = { borderEnabled = true } }
+Q:LoadDB()
+assert(Q.db.minimap.borderEnabled == true and Q.db.minimap.borderSize == 1 and Q.db.minimap.borderOpacity == 75)
+QFXMinimapToolsDB = { minimap = { borderSize = 4 } }
+Q:LoadDB()
+assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 4)
 QFXMinimapToolsDB = { minimap = { square = false } }
 Q:LoadDB()
+checkIndicatorDefaults()
 assert(Q.db.minimap.enabled and Q.db.minimap.square)
-assert(Q.db.minimap.borderEnabled and Q.db.minimap.borderSize == 3 and Q.db.minimap.indicatorSize == 18)
+assert(Q.db.minimap.borderEnabled == false and Q.db.minimap.borderSize == 1 and Q.db.minimap.indicatorSize == 18)
 assert(Q.db.minimap.topBarStyle == "GRADIENT" and Q.db.minimap.topBarOpacity == 75 and Q.db.minimap.topBarDivider)
 
 -- Nested DB tables must be owned by SavedVariables, not shared with defaults.
 assert(type(Q.db.minimap) == "table" and type(Q.db.bag.pinnedButtons) == "table")
 assert(Q.db.minimap ~= Q.db.bag.pinnedButtons)
 Q.db.minimap.borderColor[1] = 0.123
+Q.db.minimap.indicatorColorMode, Q.db.minimap.indicatorAnchor, Q.db.minimap.indicatorDirection = "CUSTOM", "LEFT", "RIGHT"
 Q:ResetDefaults()
+checkIndicatorDefaults()
 assert(not Q.db.minimap.borderEnabled and Q.db.minimap.borderSize == 1)
 assert(Q.db.minimap.borderColor[1] ~= 0.123, "reset must restore the default border colour")
 

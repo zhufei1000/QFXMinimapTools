@@ -19,7 +19,12 @@ function methods:SetAlpha(alpha) self.alpha = alpha end
 function methods:Show() self.shown = true end
 function methods:Hide() self.shown = false end
 function methods:SetScript(event, fn) self.scripts[event] = fn end
-function methods:HookScript(event, fn) self.scripts[event] = fn end
+function methods:HookScript(event, fn)
+    local old = self.scripts[event]
+    self.scripts[event] = function(...) if old then old(...) end; fn(...) end
+end
+function methods:LockHighlight() self.highlightLocked = true end
+function methods:UnlockHighlight() self.highlightLocked = false end
 function methods:CreateTexture()
     textureCount = textureCount + 1
     local tex = object()
@@ -46,6 +51,8 @@ function methods:GetStringWidth()
     self.measurements = (self.measurements or 0) + 1
     return #self.text * self.fontSize * (self.fontPath == "wide.ttf" and 0.69 or 0.61)
 end
+UnitClass = function() return "Mage", "MAGE" end
+RAID_CLASS_COLORS = { MAGE = { r = .25, g = .8, b = 1 } }
 local names = { calendar = "Calendar", mail = "Mail", crafting = "Hammer", tracking = "Magnifier" }
 local function near(a, b) return math.abs(a - b) < 0.00001 end
 for key, name in pairs(names) do
@@ -71,8 +78,11 @@ for key, name in pairs(names) do
             assert(btn.Icon.width == size)
         end
     end
+    assert(btn.Icon.color[1] == .25 and btn.Icon.color[2] == .8 and btn.Icon.color[3] == 1)
+    Q:SetIndicatorColorMode("CUSTOM")
     Q:SetIndicatorColor(0.2, 0.4, 0.6)
     assert(btn.Icon.color[1] == 0.2 and btn.HighlightIcon.color[3] == 0.6)
+    Q:SetIndicatorColorMode("CLASS")
     if btn.CalendarDate then
         local dateText = btn.CalendarDate
         for _, size in ipairs({16, 12, 18, 24, 40}) do
@@ -119,7 +129,9 @@ for _, locale in ipairs({ "enUS", "zhCN", "zhTW" }) do
     Q.SelectLocale(locale)
     for weight = 0, 3 do
         Q:SetIndicatorWeight(weight)
-        assert(type(Q:GetIndicatorWeightLabel()) == "string" and #Q:GetIndicatorWeightLabel() > 0)
+        local label = ({Q.L.INDICATOR_WEIGHT_THIN, Q.L.INDICATOR_WEIGHT_REGULAR,
+            Q.L.INDICATOR_WEIGHT_MEDIUM, Q.L.INDICATOR_WEIGHT_BOLD})[weight + 1]
+        assert(type(label) == "string" and #label > 0)
     end
 end
 print("PASS: four weights, four icons, UV/highlight/hover/color, days 1-31 at five sizes, labels and eight textures")
@@ -163,6 +175,8 @@ tracking.Button = object()
 tracking.Button:SetParent(tracking)
 tracking.Button:SetSize(23, 23)
 tracking.Button:SetScript("OnClick", noop)
+local nativeEnters = 0
+tracking.Button:SetScript("OnEnter", function() nativeEnters = nativeEnters + 1 end)
 Q.LayoutIndicatorColumn = layoutIndicators
 Q.indicatorButtons = {}
 Q.RequestSmartTopRightSnap = noop
@@ -179,14 +193,37 @@ local function checkSlot()
     assert(near(size, hit), "the larger hit dimension must fit exactly in the icon")
     if db.topBar then assert(slot.parent == Q.topBar and size <= 20 * Minimap:GetEffectiveScale()) end
 end
+Q.bagButton = object()
+Q.bagButton:SetSize(22, 22)
+Q.bagButton:Show()
 Q:ApplyTrackingButtonPosition()
 checkSlot()
+local function checkTrackingHover()
+    local slot, button = Q.indicatorButtons.tracking, tracking.Button
+    local width, scale, anchor, enters = slot.Icon.width, tracking.scale, slot.point, nativeEnters
+    button.scripts.OnEnter(button)
+    assert(nativeEnters == enters + 1 and slot.IconHovered and slot.highlightLocked)
+    assert(near(slot.Icon.width, width * (db.topBar and 1 or 1.12)))
+    assert(slot.HighlightIcon.alpha == .4 and slot.Icon.color[1] > .25)
+    assert(slot.point == anchor and tracking.scale == scale and not slot.mouse)
+    button.scripts.OnLeave(button)
+    assert(not slot.IconHovered and not slot.highlightLocked and slot.Icon.width == width)
+    button.scripts.OnEnter(button)
+    button.scripts.OnHide(button)
+    assert(not slot.IconHovered and not slot.highlightLocked)
+    checkSlot()
+end
+checkTrackingHover()
+local initialEnter = tracking.Button.scripts.OnEnter
+local point = Q.indicatorButtons.tracking.point
+assert(point[2] == Q.bagButton and point[4] == 0 and point[5] > 0, "default icons should grow above the expand button")
 db.topBar = true
 Q.topBar:Show()
 Q:ApplyTrackingButtonPosition(true)
 Q:SetIndicatorSize(40)
 checkSlot()
 assert(near(Q.indicatorButtons.tracking:GetScale(), 0.5))
+checkTrackingHover()
 db.square = false
 Q:ApplyTrackingButtonPosition(true)
 checkSlot()
@@ -231,6 +268,7 @@ checkSlot()
 assert(near(button.height * button:GetEffectiveScale(), 20 * Minimap:GetEffectiveScale()))
 local beforePoint, beforeScale = slot.point, tracking.scale
 combat = true
+checkTrackingHover()
 Q:SetIndicatorSize(16)
 Q:LayoutIndicatorColumn(true)
 Q:ApplyTrackingButtonPosition(true)
@@ -248,12 +286,16 @@ Q.RefreshMinimapAttachedElements = function(self)
     self:ApplyTrackingButtonPosition()
 end
 for pass = 1, 2 do
+    button.scripts.OnEnter(button)
+    assert(slot.highlightLocked)
     flying, combat = true, true
     Q:UpdateOutdoorFlightCenterState(true)
     assert(not Q.flightModeActive and button.mouse and slot:IsShown())
     combat = false
     Q:UpdateOutdoorFlightCenterState(false)
     assert(Q.flightModeActive and not slot:IsShown() and tracking.point[1] == "RIGHT")
+    button.scripts.OnEnter(button)
+    assert(not slot.IconHovered and not slot.highlightLocked)
     assert(not tracking.mouse and not tracking.motion and not button.mouse and not button.motion)
     assert(tracking.alpha == 0 and button.alpha == 0)
     Q:HideOutdoorFlightMinimapControls()
@@ -280,6 +322,8 @@ legacy:EnableMouse(true)
 tracking.Button, MiniMapTrackingButton = nil, legacy
 Q:ApplyTrackingButtonPosition()
 assert(slot:IsShown() and slot.mouse and slot.scripts.OnClick and not legacy.mouse)
+button.scripts.OnEnter(button)
+assert(not slot.IconHovered, "detached dropdown must stop driving the slot")
 slot.scripts.OnClick(slot, "LeftButton")
 combat = true
 slot.scripts.OnClick(slot, "LeftButton")
@@ -290,6 +334,8 @@ assert(slot.mouse and not legacy.mouse)
 combat = false
 Q:ApplyTrackingButtonPosition()
 assert(legacy.mouse and legacy.alpha == 1 and not slot.scripts.OnClick)
+assert(button.scripts.OnEnter == initialEnter, "never stack hover hooks")
+checkTrackingHover()
 checkSlot()
 
 -- Restore Blizzard ownership even if the player disables the addon during flight.

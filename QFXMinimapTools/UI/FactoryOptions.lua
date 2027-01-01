@@ -1,16 +1,60 @@
 local ADDON_NAME, QMT = ...
 
-local LegacyCreate = QMT.CreateOptionsFrame
-local LegacyRefresh = QMT.RefreshOptionsControlState
-local factoryFrames, legacyFrames = {}, {}
-local version
+local factoryFrames = {}
+local version, mediaFactory
+local CONFIG_ADDON = ADDON_NAME .. "_Config"
 
 local function ResolveFactory()
     local W = rawget(_G, "QFXWidgets")
-    if type(W) == "table" and type(W.AddonWindow) == "function"
+    if type(W) == "table" and (tonumber(W.VERSION) or 0) >= 51
+        and (tonumber(W.CLOSE_BUTTON_REVISION) or 0) >= 2
+        and (tonumber(W.COPY_DIALOG_REVISION) or 0) >= 2
+        and (tonumber(W.CONTENT_INPUT_REVISION) or 0) >= 1
+        and type(W.AddonWindow) == "function"
         and type(W.DualRow) == "function" and type(W.NavList) == "function" then
         return W
     end
+end
+
+-- Only fill missing media. A shared factory keeps its provider's skin and paths.
+local function EnsureMedia(W)
+    if mediaFactory == W then return end
+    local root = "Interface\\AddOns\\" .. CONFIG_ADDON .. "\\Media\\"
+    for key, file in pairs({
+        CircleTexture = "circle-crisp.blp", PillTexture = "pill-crisp.blp",
+        SliderThumbTexture = "slider-thumb-crisp.blp", ArrowTexture = "dropdown-chevron.blp",
+        CloseTexture = "close-x.blp", AddonPowerTexture = "addon-power.blp",
+        DefaultAddonIcon = "addon-fei.blp",
+    }) do
+        if W[key] == nil then W["Set" .. key](W, root .. file) end
+    end
+    local missing = {}
+    for key, value in pairs({
+        logo = root .. "brand-extension-emblem.blp", logoRatio = 2,
+        watermark = root .. "brand-watermark-v3.blp", watermarkRatio = 16,
+        watermarkTint = { 1, 1, 1, 0.78 }, sheenMask = root .. "brand-sheen-mask.blp",
+        nameplate = false, nameplateRatio = false, nameplateTexCoord = false,
+        contactRoot = root,
+    }) do
+        if W.Brand[key] == nil then missing[key] = value end
+    end
+    if next(missing) then W:SetBrand(missing) end
+    mediaFactory = W
+end
+
+local function EnsureFactory()
+    local W = ResolveFactory()
+    local manager = rawget(_G, "QFXAddonManager")
+    if not W and manager and type(manager.EnsureConfigLoaded) == "function" then
+        manager.EnsureConfigLoaded()
+        W = ResolveFactory()
+    end
+    if not W and C_AddOns and C_AddOns.LoadAddOn then
+        C_AddOns.LoadAddOn(CONFIG_ADDON)
+        W = ResolveFactory()
+    end
+    if W then EnsureMedia(W) end
+    return W
 end
 
 local function SaveOffsets(frame)
@@ -21,46 +65,63 @@ local function SaveOffsets(frame)
     return offsets
 end
 
-local function BuildPage(frame, key)
-    local W, page = frame.factory, frame.pages[key]
-    local layout = { y = -W.Theme.pad }
-    function layout:Section(title, note)
-        local _, height = W:SectionHeader(page.content, title, self.y, { note = note })
-        self.y = self.y - height
-    end
-    function layout:Row(config)
-        if config.type ~= "label" then config.blockInCombat = true end
-        local setter, click = config.setValue, config.onClick
-        if setter then config.setValue = function(...)
-            if W:IsDisabled(config) then return end
-            setter(...)
-        end end
-        if click then config.onClick = function(...)
-            if W:IsDisabled(config) then return end
-            click(...)
-            QMT:RefreshOptionsControlState()
-        end end
-        local row, height = W:DualRow(page.content, self.y, config)
-        self.y = self.y - height
-        return row
-    end
-    function layout:Status(getText)
-        local row, height = W:StatusRow(page.content, self.y, { getText = getText, wrap = true, height = 36 })
-        self.y = self.y - height
-        -- The legacy page builder sets this text once; the factory owns updates.
-        return { SetText = function() row:Update() end, SetWordWrap = function() end }
-    end
-    function layout:Finish()
-        page:SetContentHeight(-self.y + W.Theme.pad)
-    end
+local function BuildPage(W, page, key)
     W:BeginPage(page.content)
     W:ResetRows(page.content)
-    local ok, err = pcall(QMT.BuildManagerPage, QMT, key, page, {
-        Widgets = W,
-        IncludeReload = true,
-    }, layout)
+    local ok, err = pcall(QMT.BuildFactoryPage, QMT, W, page, key)
     W:EndPage()
     if not ok then error(err) end
+end
+
+-- Register only an empty canvas at login. Loading the factory and creating
+-- the launcher are deferred until the user actually visits Blizzard Settings.
+function QMT:CreateSettingsPanel()
+    if self.settingsPanel then return self.settingsPanel end
+    local panel = CreateFrame("Frame", "QFXMinimapToolsSettingsPanel", UIParent)
+    panel:Hide()
+    panel.name = self.L.TITLE
+    panel.pages = {}
+    panel:SetScript("OnShow", function(frame)
+        frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        QMT:RefreshSettingsPanelText()
+    end)
+    panel:SetScript("OnEvent", function(frame)
+        if frame.activePage then frame.factory:Refresh(frame.activePage.content) end
+    end)
+    panel:SetScript("OnHide", panel.UnregisterAllEvents)
+    self.settingsPanel = panel
+    return panel
+end
+
+function QMT:RefreshSettingsPanelText()
+    local panel = self.settingsPanel
+    if not panel then return end
+    panel.name = self.L.TITLE
+    if not panel:IsVisible() then return end
+    local W = EnsureFactory()
+    if not W then
+        if not panel.warning then
+            panel.warning = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            panel.warning:SetPoint("TOPLEFT", 16, -16)
+            panel.warning:SetPoint("TOPRIGHT", -16, -16)
+        end
+        panel.warning:SetText(self.L.CONFIG_UNAVAILABLE)
+        panel.warning:Show()
+        return
+    end
+    if panel.warning then panel.warning:Hide() end
+    local page = panel.pages[self.LOCALE]
+    if not page then
+        page = {content = CreateFrame("Frame", nil, panel)}
+        page.content:SetAllPoints(panel)
+        BuildPage(W, page, "launcher")
+        panel.pages[self.LOCALE] = page
+    end
+    if panel.activePage and panel.activePage ~= page then panel.activePage.content:Hide() end
+    panel.factory, panel.activePage = W, page
+    page.content:Show()
+    W:Refresh(page.content)
 end
 
 local function SelectPage(frame, key)
@@ -68,7 +129,7 @@ local function SelectPage(frame, key)
     if not frame.pages[key] then
         local page = frame.factory:ScrollPage(frame.content, { reserveBar = true })
         frame.pages[key] = page
-        BuildPage(frame, key)
+        BuildPage(frame.factory, page, key)
         page:ScrollTo(frame.offsets[key] or 0)
     end
     frame.selectedPage = key
@@ -138,35 +199,30 @@ end
 
 function QMT:RefreshOptionsControlState()
     local frame = self.optionsFrame
-    if not frame or not frame.factory then return LegacyRefresh(self) end
+    if not frame then return end
     local page = frame.pages[frame.selectedPage]
     if page then frame.factory:Refresh(page.content) end
 end
 
 function QMT:CreateOptionsFrame()
-    local W = ResolveFactory()
+    local W = EnsureFactory()
     if not W then
-        local manager = rawget(_G, "QFXAddonManager")
-        if manager and type(manager.EnsureConfigLoaded) == "function" then
-            manager.EnsureConfigLoaded()
-            W = ResolveFactory()
-        end
+        self.Print(self.L.CONFIG_UNAVAILABLE)
+        return
     end
     local locale = self.LOCALE
-    local cache = W and factoryFrames or legacyFrames
-    local old, frame = self.optionsFrame, cache[locale]
+    local old, frame = self.optionsFrame, factoryFrames[locale]
     if old and old == frame then return frame end
     local selected = old and old.selectedPage or "overview"
     if old then old:Hide() end
     if not frame then
-        self.optionsFrame = nil
-        frame = W and CreateFactoryFrame(W, old and SaveOffsets(old)) or LegacyCreate(self)
-        cache[locale] = frame
+        frame = CreateFactoryFrame(W, old and SaveOffsets(old))
+        factoryFrames[locale] = frame
     end
     self.optionsFrame = frame
     -- Escape resolves the currently selected locale through UISpecialFrames.
     _G.QFXMinimapToolsOptionsFrame = frame
-    if W then SelectPage(frame, selected) else self:SelectLegacyOptionsPage(frame, selected) end
+    SelectPage(frame, selected)
     if UISpecialFrames then
         local found
         for _, name in ipairs(UISpecialFrames) do

@@ -16,8 +16,6 @@ local statDefaults = {
     location = {point = "TOP", rel = "TOP", x = 0, y = -3},
     difficulty = {point = "TOPLEFT", rel = "TOPLEFT", x = 3, y = -3},
     time = {point = "BOTTOM", rel = "BOTTOM", x = 0, y = 3},
-    system = {point = "BOTTOMLEFT", rel = "BOTTOMLEFT", x = 3, y = 3},
-    coordinates = {point = "BOTTOMRIGHT", rel = "BOTTOMRIGHT", x = -3, y = 3},
 }
 
 local statUpdateOrder = {"location", "difficulty", "time"}
@@ -61,32 +59,24 @@ function QMT:CreateStatFrame(key)
         frame.CalendarBang:SetPoint("LEFT", frame.Text, "RIGHT", 3, 0)
         frame.CalendarBang:Hide()
     end
-    frame:EnableMouse(key ~= "location")
-    frame:SetScript("OnEnter", function(self)
-        if key == "system" then
-            QMT:ShowSystemTooltip(self)
-        elseif key == "coordinates" or key == "time" then
+    if key == "time" then
+        frame:EnableMouse(true)
+        frame:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-            if key == "coordinates" then
-                GameTooltip:AddLine(L.COPY_COORDS)
-            elseif key == "time" then
-                GameTooltip:AddLine(L.CLOCK_TITLE)
-                GameTooltip:AddLine(L.CALENDAR_OPEN_RIGHT, 1, 1, 1, true)
-                if QMT:HasCalendarNotification() then GameTooltip:AddLine(L.CALENDAR_PENDING, 1, 0.82, 0.1, true) end
-            end
+            GameTooltip:AddLine(L.CLOCK_TITLE)
+            GameTooltip:AddLine(L.CALENDAR_OPEN_RIGHT, 1, 1, 1, true)
+            if QMT:HasCalendarNotification() then GameTooltip:AddLine(L.CALENDAR_PENDING, 1, 0.82, 0.1, true) end
             GameTooltip:Show()
-        end
-    end)
-    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    frame:SetScript("OnMouseDown", function(_, button)
-        if key == "time" then
+        end)
+        frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        frame:SetScript("OnMouseDown", function(_, button)
             if button == "RightButton" and ToggleCalendar then
                 ToggleCalendar()
             end
-        elseif key == "coordinates" and button == "LeftButton" then
-            QMT:ShowCopyCoordinatesPopup()
-        end
-    end)
+        end)
+    else
+        frame:EnableMouse(false)
+    end
     self.statFrames[key] = frame
     return frame
 end
@@ -348,26 +338,6 @@ function QMT:GetTimeText()
     return string.format("%02d:%02d", h, m)
 end
 
-function QMT:GetSystemText()
-    local fps = math.floor((GetFramerate and GetFramerate() or 0) + 0.5)
-    local down, up, home, world = 0, 0, 0, 0
-    if GetNetStats then down, up, home, world = GetNetStats() end
-    local accent = DisplayAccentHex()
-    local text = self.db.display.systemString or "%fps | %home"
-    -- The default format is used by almost everyone. Formatting it directly
-    -- avoids five gsub passes and a temporary replacement table every 5s.
-    if text == "%fps | %home" then
-        return tostring(fps) .. ColorText(" FPS", accent)
-            .. " | " .. tostring(math.floor(home or 0)) .. ColorText(" MS", accent)
-    end
-    text = text:gsub("%%fps", tostring(fps) .. ColorText(" FPS", accent))
-    text = text:gsub("%%home", tostring(math.floor(home or 0)) .. ColorText(" MS", accent))
-    text = text:gsub("%%world", tostring(math.floor(world or 0)) .. ColorText(" MS", accent))
-    text = text:gsub("%%down", tostring(math.floor(down or 0)))
-    text = text:gsub("%%up", tostring(math.floor(up or 0)))
-    return text
-end
-
 local function QFXExtractPhaseIDFromGUID(guid)
     if issecretvalue and issecretvalue(guid) then return nil end
     if not guid or type(guid) ~= "string" or guid == "" then return nil end
@@ -513,11 +483,7 @@ function QMT:UpdateOneStat(key)
             enabled = d.time == true or d.coordinates == true
         end
     end
-    if key == "system" and utilityRow then
-        enabled = false
-    elseif key == "coordinates" and (d.time or utilityRow) then
-        enabled = false
-    elseif key == "difficulty" and self.HasNativeDifficultyFrame and self:HasNativeDifficultyFrame() then
+    if key == "difficulty" and self.HasNativeDifficultyFrame and self:HasNativeDifficultyFrame() then
         -- Only hide the text when a real native badge exists. Camelot removes
         -- MinimapCluster.InstanceDifficulty, so Forever falls through to text.
         enabled = false
@@ -532,9 +498,7 @@ function QMT:UpdateOneStat(key)
     -- difficulty badge is in use.
     if enabled then
         if key == "location" and d.location then text = self:GetLocationText()
-        elseif key == "coordinates" and d.coordinates then text = self:GetCoordinatesText()
         elseif key == "time" and (d.time or d.coordinates) then text = self:GetTimeCoordinatesText()
-        elseif key == "system" and d.system then text = self:GetSystemText()
         elseif key == "difficulty" and d.difficulty then text = self:GetDifficultyText() end
     end
     if frame.__qfxStatText ~= text then
@@ -683,8 +647,6 @@ local function QFXSystemTickerCallback()
     if not cfg or not cfg.system then return end
     if QMT.ShouldUseUtilityRow and QMT:ShouldUseUtilityRow() then
         SafeCall(QMT.UpdateUtilitySystemText, QMT)
-    else
-        SafeCall(QMT.UpdateOneStat, QMT, "system")
     end
 end
 
@@ -711,7 +673,8 @@ function QMT:RefreshStatUpdaterState()
         return
     end
 
-    if d.system then
+    local minimapEnabled = self.db.minimap and self.db.minimap.enabled
+    if d.system and minimapEnabled then
         self:EnsureStatTicker("system", math.max(5, tonumber(d.systemInterval or 5) or 5), QFXSystemTickerCallback)
     else
         QFXCancelTicker(self, "systemTicker")
@@ -748,9 +711,9 @@ end
 
 function QMT:CreateStats()
     self:PlaceAllStatFrames()
-    -- No standing OnUpdate frame. All live text refreshes are independent tickers
-    -- or events: system=5s ticker, time=minute ticker, coordinates=hover only,
-    -- phase=target/mouseover events.
+    -- No standing OnUpdate frame. Live text refreshes are independent tickers
+    -- or events: system=5s ticker while enhancements are active, time=minute
+    -- ticker, coordinates=hover only, phase=target/mouseover events.
     self:RefreshStatUpdaterState()
     self:RefreshPhaseEventRegistration()
     self:UpdateAllStats()

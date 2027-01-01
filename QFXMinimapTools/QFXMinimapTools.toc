@@ -23,7 +23,6 @@ Modules/FlightMode.lua
 Modules/Performance.lua
 Modules/Stats.lua
 Modules/ButtonBag.lua
-UI/Widgets.lua
 UI/Options.lua
 UI/FactoryOptions.lua
 Core/API.lua

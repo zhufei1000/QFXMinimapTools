@@ -31,11 +31,6 @@ local function Clamp(value, minValue, maxValue)
     return value
 end
 
-local function Round(value, step)
-    step = step or 1
-    return math.floor(value / step + 0.5) * step
-end
-
 local function HexFromRGB(r, g, b)
     r = math.floor(Clamp((r or 1) * 255, 0, 255) + 0.5)
     g = math.floor(Clamp((g or 1) * 255, 0, 255) + 0.5)
@@ -152,7 +147,6 @@ QMT.DeepCopy = DeepCopy
 QMT.MergeDefaults = MergeDefaults
 QMT.Print = Print
 QMT.Clamp = Clamp
-QMT.Round = Round
 QMT.HexFromRGB = HexFromRGB
 QMT.AccentHex = AccentHex
 QMT.DisplayAccentHex = DisplayAccentHex

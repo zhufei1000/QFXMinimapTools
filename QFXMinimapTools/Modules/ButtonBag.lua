@@ -277,6 +277,9 @@ function QMT:RefreshBagButtonColor()
         r, g, b = self:GetCachedClassColor()
     end
     button.qfxIcon:SetVertexColor(r, g, b, 1)
+    -- Keep a visible highlight even when the user picks a very dark color.
+    button.qfxHighlight:SetVertexColor(0.4 + 0.6 * r, 0.4 + 0.6 * g, 0.4 + 0.6 * b, 1)
+    button.qfxHighlight:SetAlpha(0.45)
 end
 
 function QMT:SetBagButtonColorMode(mode)
@@ -294,8 +297,19 @@ local function UpdateBagButtonArt(button)
     local left, right = 5 / 32, 27 / 32
     if button.qfxOpen then left, right = right, left end
     button.qfxIcon:SetTexCoord(left, right, 5 / 32, 27 / 32)
-    local shift = button.qfxHovered and (button.qfxOpen and 1 or -1) or 0
+    button.qfxHighlight:SetTexCoord(left, right, 5 / 32, 27 / 32)
+    -- A color refresh can write alpha again. Only mouse state controls visibility.
+    button.qfxHighlight:SetShown(button.qfxHovered == true)
+    -- Move and grow the artwork only. The hit area and attached icons stay still.
+    local size = button.qfxHovered and 26 or 22
+    local shift = button.qfxHovered and (button.qfxOpen and 2 or -2) or 0
+    button.qfxIcon:SetSize(size, size)
     button.qfxIcon:SetPoint("CENTER", button, "CENTER", shift, 0)
+end
+
+local function UpdateBagButtonTooltip(button)
+    GameTooltip:SetText(button.qfxOpen and L.BAG_COLLAPSE or L.BAG_EXPAND, 1, 0.82, 0)
+    GameTooltip:Show()
 end
 
 function QMT:CreateBagFrames()
@@ -310,9 +324,13 @@ function QMT:CreateBagFrames()
     -- The bag trigger can be dragged vertically along the left edge. Its saved
     -- offset decides whether the bag opens upward or downward from the button.
 
+    local art = "Interface\\AddOns\\QFXMinimapTools\\Media\\QButton.blp"
     button.qfxIcon = button:CreateTexture(nil, "ARTWORK")
-    button.qfxIcon:SetSize(22, 22)
-    button.qfxIcon:SetTexture("Interface\\AddOns\\QFXMinimapTools\\Media\\QButton.blp")
+    button.qfxIcon:SetTexture(art)
+    button.qfxHighlight = button:CreateTexture(nil, "OVERLAY")
+    button.qfxHighlight:SetTexture(art)
+    button.qfxHighlight:SetAllPoints(button.qfxIcon)
+    button.qfxHighlight:SetBlendMode("ADD")
     UpdateBagButtonArt(button)
 
     button:SetScript("OnEnter", function(self)
@@ -320,16 +338,12 @@ function QMT:CreateBagFrames()
         UpdateBagButtonArt(self)
         if self.qfxDragging then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(L.TITLE)
-        GameTooltip:AddLine(L.LEFT_TIP, 1, 1, 1)
-        GameTooltip:AddLine(L.RIGHT_TIP, 1, 1, 1)
-        GameTooltip:AddLine(L.BAG_DRAG_TIP, 1, 1, 1)
-        GameTooltip:Show()
+        UpdateBagButtonTooltip(self)
     end)
     button:SetScript("OnLeave", function(self)
         self.qfxHovered = false
         UpdateBagButtonArt(self)
-        GameTooltip:Hide()
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
         QMT:CheckAutoCloseBag()
     end)
     button:SetScript("OnClick", function(self, mouseButton)
@@ -357,6 +371,7 @@ function QMT:CreateBagFrames()
         if self.qfxDragging then QMT:StopBagButtonDrag(self, true) end
         self.qfxHovered = false
         UpdateBagButtonArt(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
         if QMT.bagPinFrame then QMT.bagPinFrame:Hide() end
     end)
     self.bagButton = button
@@ -377,6 +392,9 @@ function QMT:CreateBagFrames()
     local function SyncBagButton(frame)
         button.qfxOpen = frame:IsShown()
         UpdateBagButtonArt(button)
+        if button.qfxHovered and not button.qfxDragging and GameTooltip:IsOwned(button) then
+            UpdateBagButtonTooltip(button)
+        end
     end
     bag:SetScript("OnShow", SyncBagButton)
     bag:SetScript("OnHide", SyncBagButton)

@@ -13,8 +13,9 @@ QFX Minimap Tools
 /qmini
 
 安装：
-把 QFXMinimapTools 文件夹放入 World of Warcraft/_retail_/Interface/AddOns/ 后重载游戏。
+将压缩包中的 QFXMinimapTools 和 QFXMinimapTools_Config 两个文件夹并排放入 World of Warcraft/_retail_/Interface/AddOns/，首次安装后重新启动游戏。
 魔兽世界无限（WoW Forever）：放入 World of Warcraft/_forever_/Interface/AddOns/。
+无需另装群飞轩 UI。首次打开设置时优先复用共享的 QFXWidgets，缺少兼容的共享库时按需加载随包附带的设置模块。请保留并启用两个文件夹。
 无限版本默认关闭野外飞行居中和分片编号，并隐藏插件菜单与暴雪设置分类等设置入口；仍可通过 Q 右键、/qfmt 或 /qmini 打开设置。
 
 

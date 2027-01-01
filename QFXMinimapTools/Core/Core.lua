@@ -79,7 +79,6 @@ function QMT:Initialize()
 
             if event == "SKILL_LINES_CHANGED" then
                 SafeCall(QMT.RefreshGatheringProfessionCache, QMT)
-                SafeCall(QMT.RefreshGatheringProfessionStatus, QMT)
                 SafeCall(QMT.RefreshOutdoorFlightWatcher, QMT)
                 SafeCall(QMT.UpdateOutdoorFlightCenterState, QMT, false)
                 return

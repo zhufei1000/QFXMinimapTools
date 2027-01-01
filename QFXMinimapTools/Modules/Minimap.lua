@@ -367,14 +367,22 @@ function QMT:UpdateTopBarTitleWidth()
     end
 end
 
-function QMT:GetSnapInset()
+-- Minimap offsets and GetCenter use the map's own scaled units, whereas
+-- UIParent dimensions and the snap anchor are in root UI units.
+local function MapScaleRatio()
+    local map, root = Minimap:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if issecretvalue and (issecretvalue(map) or issecretvalue(root)) then return end
+    if map and map > 0 and root and root > 0 then return map / root, map end
+end
+
+function QMT:GetSnapInset(scale)
     local db = self.db and self.db.minimap
     local inset = 9
     if db and db.borderEnabled ~= false then
         inset = math.max((tonumber(db.borderSize) or 1) * 3, 9)
     end
     if self.GetIndicatorSnapInset then
-        inset = math.max(inset, self:GetIndicatorSnapInset())
+        inset = math.max(inset, self:GetIndicatorSnapInset() * (scale or 1))
     end
     return inset
 end
@@ -896,7 +904,7 @@ end
 
 function QMT:GetIndicatorColor()
     local db = self.db and self.db.minimap or {}
-    if db.indicatorColorMode == "CLASS" then
+    if db.indicatorColorMode ~= "CUSTOM" then
         return self:GetCachedClassColor()
     end
     return self:GetCustomIndicatorColor()
@@ -942,6 +950,10 @@ end
 function QMT:SetIndicatorHovered(btn, hovered)
     if not btn then return end
     btn.IconHovered = hovered and true or false
+    -- The visible slot is mouse-disabled when the native dropdown owns input.
+    if btn.nativeTracking then
+        if hovered then btn:LockHighlight() else btn:UnlockHighlight() end
+    end
     self:ApplyIndicatorSize(btn)
     self:ApplyIndicatorColor(btn, false)
 end
@@ -979,7 +991,7 @@ end
 
 function QMT:SetIndicatorColorMode(mode)
     if not self.db or not self.db.minimap then return end
-    self.db.minimap.indicatorColorMode = mode == "CLASS" and "CLASS" or "CUSTOM"
+    self.db.minimap.indicatorColorMode = mode == "CUSTOM" and "CUSTOM" or "CLASS"
     self:RefreshIndicatorAppearance()
 end
 
@@ -1019,12 +1031,6 @@ function QMT:GetIndicatorWeight()
     return Clamp(math.floor(weight + 0.5), 0, 3)
 end
 
-function QMT:GetIndicatorWeightLabel()
-    local labels = { L.INDICATOR_WEIGHT_THIN, L.INDICATOR_WEIGHT_REGULAR,
-        L.INDICATOR_WEIGHT_MEDIUM, L.INDICATOR_WEIGHT_BOLD }
-    return labels[self:GetIndicatorWeight() + 1]
-end
-
 function QMT:SetIndicatorWeight(weight)
     if not self.db or not self.db.minimap then return end
     self.db.minimap.indicatorWeight = Clamp(math.floor((tonumber(weight) or 2) + 0.5), 0, 3)
@@ -1041,29 +1047,6 @@ function QMT:GetIndicatorLayer()
     local layer = self.db and self.db.minimap and self.db.minimap.indicatorLayer or "OUTSIDE"
     if layer ~= "ON" and layer ~= "OUTSIDE" and layer ~= "INSIDE" then return "OUTSIDE" end
     return layer
-end
-
-function QMT:GetIndicatorAnchorLabel()
-    local key = self:GetIndicatorAnchor()
-    local labels = {
-        Q = L.INDICATOR_ANCHOR_Q,
-        TOPLEFT = L.INDICATOR_ANCHOR_TOPLEFT,
-        TOP = L.INDICATOR_ANCHOR_TOP,
-        TOPRIGHT = L.INDICATOR_ANCHOR_TOPRIGHT,
-        LEFT = L.INDICATOR_ANCHOR_LEFT,
-        RIGHT = L.INDICATOR_ANCHOR_RIGHT,
-        BOTTOMLEFT = L.INDICATOR_ANCHOR_BOTTOMLEFT,
-        BOTTOM = L.INDICATOR_ANCHOR_BOTTOM,
-        BOTTOMRIGHT = L.INDICATOR_ANCHOR_BOTTOMRIGHT,
-    }
-    return labels[key] or key
-end
-
-function QMT:GetIndicatorLayerLabel()
-    local key = self:GetIndicatorLayer()
-    if key == "ON" then return L.INDICATOR_LAYER_ON end
-    if key == "INSIDE" then return L.INDICATOR_LAYER_INSIDE end
-    return L.INDICATOR_LAYER_OUTSIDE
 end
 
 function QMT:GetIndicatorSnapInset()
@@ -1317,7 +1300,7 @@ function QMT:LayoutIndicatorColumn(force)
     local minimapDB = self.db and self.db.minimap or {}
     local direction = minimapDB.indicatorDirection
     if direction ~= "UP" and direction ~= "DOWN" and direction ~= "LEFT" and direction ~= "RIGHT" then
-        direction = "DOWN"
+        direction = "UP"
     end
     local spacing = self:GetIndicatorSpacing()
     local bagLevel = self.bagButton and self.bagButton:GetFrameLevel() or 0
@@ -1790,11 +1773,13 @@ end
 
 function QMT:UpdateUtilitySystemText(skipLayout)
     local d = self.db and self.db.display or {}
-    local frame = self:CreateUtilityTextFrame("system")
+    local frame = self.utilityTextFrames and self.utilityTextFrames.system
+    local active = d.system and self:ShouldUseUtilityRow()
     local changed
-    if self:ShouldUseUtilityRow() and d.system then
+    if active then
+        frame = frame or self:CreateUtilityTextFrame("system")
         changed = self:SetUtilityText(frame, self:GetUtilitySystemText(), 44, 1, 1, 1)
-    else
+    elseif frame then
         changed = self:HideUtilityText(frame)
     end
     if changed and not skipLayout then self:LayoutUtilityRow() end
@@ -1803,14 +1788,16 @@ end
 
 function QMT:UpdateUtilityCoordinatesText(skipLayout)
     local d = self.db and self.db.display or {}
-    local frame = self:CreateUtilityTextFrame("coordinates")
-    local text = self:GetUtilityCoordinatesText()
+    local frame = self.utilityTextFrames and self.utilityTextFrames.coordinates
+    local active = d.coordinates and self:ShouldUseUtilityRow()
+    local text = active and self:GetUtilityCoordinatesText() or ""
     local changed
-    if self:ShouldUseUtilityRow() and d.coordinates and text and text ~= "" then
+    if active and text ~= "" then
+        frame = frame or self:CreateUtilityTextFrame("coordinates")
         changed = self:SetUtilityText(frame, text, 58, 1, 1, 1)
     else
         SafeCall(self.StopUtilityCoordinatesHoverTicker, self)
-        changed = self:HideUtilityText(frame)
+        if frame then changed = self:HideUtilityText(frame) end
     end
     if changed and not skipLayout then self:LayoutUtilityRow() end
     return changed
@@ -1818,12 +1805,14 @@ end
 
 function QMT:UpdateUtilityPhaseText(skipLayout)
     local d = self.db and self.db.display or {}
-    local frame = self:CreateUtilityTextFrame("phase")
+    local frame = self.utilityTextFrames and self.utilityTextFrames.phase
+    local active = not (QMT.IsForever and QMT:IsForever()) and d.phaseID and self:ShouldUseUtilityRow()
     local changed
-    if (QMT.IsForever and QMT:IsForever()) or not self:ShouldUseUtilityRow() or not d.phaseID then
-        changed = self:HideUtilityText(frame)
-    else
+    if active then
+        frame = frame or self:CreateUtilityTextFrame("phase")
         changed = self:SetUtilityText(frame, self:GetUtilityPhaseText(), 42, 1, 1, 1)
+    elseif frame then
+        changed = self:HideUtilityText(frame)
     end
     if changed and not skipLayout then self:LayoutUtilityRow() end
     return changed
@@ -1885,31 +1874,34 @@ function QMT:UpdateTimeStatusIcons(skipLayout)
         self:RestoreNativeCraftingOrderFrame()
     end
 
-    local calendar = self:CreateIndicatorButton("calendar")
+    local calendar = self.indicatorButtons and self.indicatorButtons.calendar
     if calendarUsable then
+        calendar = calendar or self:CreateIndicatorButton("calendar")
         local calendarAtlas, calendarFallback = self:GetIndicatorArt("calendar")
         self:ShowIndicatorIcon(calendar, calendarAtlas, calendarFallback)
         self:UpdateCalendarDate(calendar, day)
         calendar:Show()
-    else
+    elseif calendar then
         calendar:Hide()
     end
 
-    local mail = self:CreateIndicatorButton("mail")
+    local mail = self.indicatorButtons and self.indicatorButtons.mail
     if hasMail then
+        mail = mail or self:CreateIndicatorButton("mail")
         local mailAtlas, mailFallback = self:GetIndicatorArt("mail")
         self:ShowIndicatorIcon(mail, mailAtlas, mailFallback)
         mail:Show()
-    else
+    elseif mail then
         mail:Hide()
     end
 
-    local crafting = self:CreateIndicatorButton("crafting")
+    local crafting = self.indicatorButtons and self.indicatorButtons.crafting
     if hasCrafting then
+        crafting = crafting or self:CreateIndicatorButton("crafting")
         local craftingAtlas, craftingFallback = self:GetIndicatorArt("crafting")
         self:ShowIndicatorIcon(crafting, craftingAtlas, craftingFallback)
         crafting:Show()
-    else
+    elseif crafting then
         crafting:Hide()
     end
 
@@ -1919,10 +1911,9 @@ function QMT:UpdateTimeStatusIcons(skipLayout)
 end
 
 function QMT:LayoutUtilityRow()
-    local row = self:GetUtilityRow()
     if not self:ShouldUseUtilityRow() then
         SafeCall(self.StopUtilityCoordinatesHoverTicker, self)
-        if row then row:Hide() end
+        if self.utilityRow then self.utilityRow:Hide() end
         if self.utilityTextFrames then
             for _, frame in pairs(self.utilityTextFrames) do if frame and frame.Hide then frame:Hide() end end
         end
@@ -1940,11 +1931,12 @@ function QMT:LayoutUtilityRow()
     local rowHasAny = hasSystem or hasCoords or hasPhase
 
     if not rowHasAny then
-        row:Hide()
+        if self.utilityRow then self.utilityRow:Hide() end
         self.utilityLayoutState = nil
         return
     end
 
+    local row = self:GetUtilityRow()
     local rowParent = row.GetParent and row:GetParent() or nil
     local rowLevel = row.GetFrameLevel and row:GetFrameLevel() or nil
     local state = self.utilityLayoutState
@@ -1993,10 +1985,9 @@ function QMT:LayoutUtilityRow()
 end
 
 function QMT:UpdateUtilityRow()
-    local row = self:GetUtilityRow()
     if not self:ShouldUseUtilityRow() then
         SafeCall(self.StopUtilityCoordinatesHoverTicker, self)
-        if row then row:Hide() end
+        if self.utilityRow then self.utilityRow:Hide() end
         if self.utilityTextFrames then for _, frame in pairs(self.utilityTextFrames) do if frame and frame.Hide then frame:Hide() end end end
         if DeferTrackingLayout(self) then return end
         if self.indicatorButtons then for _, btn in pairs(self.indicatorButtons) do if btn and btn.Hide then btn:Hide() end end end
@@ -2158,6 +2149,7 @@ function QMT:GetTrackingIndicator(native)
     -- A legacy button can be replaced by a native dropdown after login.
     -- Reuse the icon, but never leave two active click handlers.
     if slot.nativeTracking ~= native then
+        if slot.IconHovered then self:SetIndicatorHovered(slot, false) end
         slot.nativeTracking = native
         slot:SetScript("OnEnter", not native and TrackingProxyEnter or nil)
         slot:SetScript("OnClick", not native and TrackingProxyClick or nil)
@@ -2165,6 +2157,20 @@ function QMT:GetTrackingIndicator(native)
     end
     return slot
 end
+
+-- Observe the original dropdown without replacing its tooltip or click handlers.
+local trackingHoverHooks = setmetatable({}, { __mode = "k" })
+local function NativeTrackingHover(button, hovered)
+    local state = QMT.trackingSlotOriginal
+    if not state or state.button ~= button then return end
+    local slot = QMT.indicatorButtons and QMT.indicatorButtons.tracking
+    if slot and slot.nativeTracking and (not hovered or slot:IsShown()) then
+        QMT:SetIndicatorHovered(slot, hovered)
+    end
+end
+
+local function TrackingEnter(button) NativeTrackingHover(button, true) end
+local function TrackingLeave(button) NativeTrackingHover(button, false) end
 
 local trackingVisibilityHooks = setmetatable({}, { __mode = "k" })
 local function TrackingVisibilityChanged(frame)
@@ -2238,6 +2244,7 @@ function QMT:RestoreNativeTrackingFrame()
     local original = self.trackingSlotOriginal
     if original then
         local frame = original.frame
+        TrackingLeave(original.button)
         self.trackingSlotOriginal = nil
         if not TrackingUnavailable(frame) then
             QFXRestorePoints(frame, original.points)
@@ -2301,6 +2308,12 @@ function QMT:ApplyTrackingButtonPosition(force)
             force = true
         end
         indicator = self:GetTrackingIndicator(true)
+        if button.HookScript and not trackingHoverHooks[button] then
+            button:HookScript("OnEnter", TrackingEnter)
+            button:HookScript("OnLeave", TrackingLeave)
+            button:HookScript("OnHide", TrackingLeave)
+            trackingHoverHooks[button] = true
+        end
         if force then
             tracking:ClearAllPoints()
             tracking:SetPoint("CENTER", indicator, "CENTER")
@@ -2586,49 +2599,79 @@ function QMT:ApplyExpansionLandingPageButtonPosition(force)
     self.expansionLandingLayoutState = {clean = true, flight = flightActive, button = btn, level = level}
 end
 
+local function ManualBounds(db, scale)
+    local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    if issecretvalue and (issecretvalue(w) or issecretvalue(h) or issecretvalue(sw) or issecretvalue(sh)) then return end
+    if not w or not h or not sw or not sh or w <= 0 or h <= 0 or sw <= 0 or sh <= 0 then return end
+    sw, sh = sw / scale, sh / scale
+    local map, display = db.minimap, db.display
+    local border = map.borderEnabled and (tonumber(map.borderSize) or 1) or 0
+    local top = border + (map.topBar and TOP_BAR_HEIGHT or 0)
+    local bottom = border
+    if display and (display.system or display.coordinates or display.phaseID) then
+        bottom = math.max(bottom, (QFX_UTILITY_ROW_HEIGHT + 4) / scale)
+    end
+    local left = db.bag and db.bag.enabled and math.max(border, 14) or border
+    local minX, maxX = w / 2 + left, sw - w / 2 - border
+    local minY, maxY = h / 2 + bottom, sh - h / 2 - top
+    -- If space is tight, give the map itself priority over attached controls.
+    if minX > maxX then minX, maxX = math.min(w, sw) / 2, sw - math.min(w, sw) / 2 end
+    if minY > maxY then minY, maxY = math.min(h, sh) / 2, sh - math.min(h, sh) / 2 end
+    return minX, maxX, minY, maxY
+end
+
+local function ReadMapCenter()
+    local x, y = Minimap:GetCenter()
+    if issecretvalue and (issecretvalue(x) or issecretvalue(y)) then return end
+    if x and y then return x, y end
+end
+
+local function PlaceMapCenter(x, y, minX, maxX, minY, maxY)
+    Minimap:ClearAllPoints()
+    Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", Clamp(x, minX, maxX), Clamp(y, minY, maxY))
+end
+
 function QMT:ApplyManualMinimapPosition(leavingFlight, skipRefresh)
     if self.flightModeActive and not leavingFlight then return end
     if not Minimap or not MinimapCluster or not UIParent then return end
     local db = self.db and self.db.minimap
-    if not db or db.autoSnap then return end
+    if not db or not db.enabled or db.autoSnap then return end
     if InCombatLockdown and InCombatLockdown() then
         self.pendingMinimapSettings = true
         return
     end
+    local scale = MapScaleRatio()
+    if not scale then return end
+    local minX, maxX, minY, maxY = ManualBounds(self.db, scale)
+    if not minX then return end
 
+    local mp = db.manualPoint
+    if type(mp) ~= "table" or type(mp.x) ~= "number" or type(mp.y) ~= "number" then
+        local cx, cy = ReadMapCenter()
+        if not cx then return end
+        mp = {x = cx, y = cy}
+        db.manualPoint = mp
+    end
+    -- Legacy points have no reference scale. Capture it once, then preserve
+    -- the preferred center even when a larger map must temporarily move inward.
+    if type(mp.scale) ~= "number" or mp.scale <= 0 then mp.scale = scale end
+    local ratio = mp.scale / scale
     MinimapCluster:SetClampedToScreen(false)
     SafeCall(Minimap.SetClampedToScreen, Minimap, false)
     MinimapCluster:ClearAllPoints()
     MinimapCluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, 0)
-
-    local mp = db.manualPoint
-    if type(mp) ~= "table" or type(mp.x) ~= "number" or type(mp.y) ~= "number" then
-        local cx, cy = Minimap:GetCenter()
-        if cx and cy then
-            mp = {x = cx, y = cy}
-            db.manualPoint = mp
-        else
-            return
-        end
-    end
-
-    Minimap:ClearAllPoints()
-    local y = mp.y
-    if db.topBar then
-        local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
-        local border = db.enabled and db.borderEnabled and db.borderSize or 0
-        y = math.min(y, screenHeight - Minimap:GetHeight() / 2 - TOP_BAR_HEIGHT - border)
-    end
-    Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", mp.x, y)
+    PlaceMapCenter(mp.x * ratio, mp.y * ratio, minX, maxX, minY, maxY)
     self:UpdateSquareBorderPosition()
     if not leavingFlight and not skipRefresh then self:RefreshMinimapAttachedElements(true, true) end
 end
 
 function QMT:SaveManualMinimapPosition()
-    if not Minimap or not self.db or not self.db.minimap then return end
-    local cx, cy = Minimap:GetCenter()
-    if not cx or not cy then return end
-    self.db.minimap.manualPoint = {x = cx, y = cy}
+    if not Minimap or not UIParent or not self.db or not self.db.minimap then return end
+    local cx, cy = ReadMapCenter()
+    local scale = MapScaleRatio()
+    if not cx or not scale then return end
+    self.db.minimap.manualPoint = {x = cx, y = cy, scale = scale}
     self.db.minimap.autoSnap = false
 end
 
@@ -2636,24 +2679,20 @@ function QMT:StartMoveMinimap()
     if self.flightModeActive then return end
     if InCombatLockdown and InCombatLockdown() then return end
     if not Minimap or not UIParent or not self.db or self.db.minimap.locked then return end
-    local scale = UIParent:GetEffectiveScale() or 1
-    local cursorX, cursorY = GetCursorPosition()
-    cursorX, cursorY = cursorX / scale, cursorY / scale
-    local mapX, mapY = Minimap:GetCenter()
-    self.minimapDragOffsetX = (mapX or cursorX) - cursorX
-    self.minimapDragOffsetY = (mapY or cursorY) - cursorY
-    self.db.minimap.autoSnap = false
     local mover = self.minimapMover or self.squareBorder
-    if not mover then return end
+    local mapX, mapY = ReadMapCenter()
+    local scale, effective = MapScaleRatio()
+    if not mover or not mapX or not scale then return end
+    local minX, maxX, minY, maxY = ManualBounds(self.db, scale)
+    if not minX then return end
+    local cursorX, cursorY = GetCursorPosition()
+    self.db.minimap.autoSnap = false
     mover:SetScript("OnUpdate", function()
         if InCombatLockdown and InCombatLockdown() then return end
-        local s = UIParent:GetEffectiveScale() or 1
         local x, y = GetCursorPosition()
-        x, y = x / s, y / s
-        -- Attached frames are already anchored to Minimap and follow it naturally.
-        -- During drag, only move the map; perform one consolidated refresh on stop.
-        Minimap:ClearAllPoints()
-        Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x + (QMT.minimapDragOffsetX or 0), y + (QMT.minimapDragOffsetY or 0))
+        -- Convert cursor displacement, not the original center, to map units.
+        PlaceMapCenter(mapX + (x - cursorX) / effective, mapY + (y - cursorY) / effective,
+            minX, maxX, minY, maxY)
     end)
 end
 
@@ -2732,14 +2771,16 @@ function QMT:ApplySmartTopRightSnap(leavingFlight, skipRefresh)
         self.pendingMinimapSettings = true
         return
     end
+    local scale = MapScaleRatio()
+    if not scale then return end
     local anchor = self:CreateSnapAnchor()
-    local inset = self:GetSnapInset()
+    local inset = self:GetSnapInset(scale)
     -- Auto snap is fixed behavior. Always use the safe inset instead of reusing old
     -- saved offsets that may push the border off-screen.
     local x = -inset
     local y = -inset
     if self.db.minimap.topBar then
-        y = y - TOP_BAR_HEIGHT * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        y = y - TOP_BAR_HEIGHT * scale
     end
     anchor:ClearAllPoints()
     anchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
@@ -2759,7 +2800,13 @@ end
 
 local function QFXFlushSmartTopRightSnap()
     QMT.snapQueued = false
-    QMT:ApplySmartTopRightSnap()
+    local db = QMT.db and QMT.db.minimap
+    if db and not db.autoSnap then
+        if QMT.minimapMover and QMT.minimapMover:GetScript("OnUpdate") then return end
+        QMT:ApplyManualMinimapPosition(false, true)
+    else
+        QMT:ApplySmartTopRightSnap()
+    end
 end
 
 function QMT:RequestSmartTopRightSnap()
@@ -2829,25 +2876,6 @@ function QMT:RefreshLocale()
     if self.utilityRow then SafeCall(self.UpdateUtilityPhaseText, self) end
 end
 
-function QMT:GetLanguageLabel(key)
-    key = NormalizeLanguageChoice(key)
-    if key == "zhCN" then return L.LANGUAGE_ZH end
-    if key == "zhTW" then return L.LANGUAGE_ZH_TW end
-    if key == "enUS" then return L.LANGUAGE_EN end
-    return L.LANGUAGE_AUTO
-end
-
-function QMT:RefreshSettingsPanelText()
-    local panel = self.settingsPanel
-    if not panel then return end
-    panel.name = L.TITLE
-    if panel.qfxTitle then panel.qfxTitle:SetText(L.TITLE) end
-    if panel.qfxDesc then panel.qfxDesc:SetText(L.PANEL_DESC) end
-    if panel.qfxOpenButton then panel.qfxOpenButton:SetText(L.OPEN_OPTIONS) end
-    if panel.qfxResetPosButton then panel.qfxResetPosButton:SetText(L.RESET_MINIMAP_POSITION) end
-    if panel.qfxCommandHint then panel.qfxCommandHint:SetText(L.COMMAND_HINT) end
-end
-
 function QMT:SetUILanguage(key)
     if not self.db then return end
     key = NormalizeLanguageChoice(key)
@@ -2855,7 +2883,7 @@ function QMT:SetUILanguage(key)
     if self.db.ui.language == key then return end
     self.db.ui.language = key
     self:RefreshLocale()
-    self:RefreshSettingsPanelText()
+    if self.RefreshSettingsPanelText then self:RefreshSettingsPanelText() end
     local frame = self.optionsFrame
     if frame and frame:IsShown() then
         local function RefreshWindow()
@@ -2927,111 +2955,19 @@ local function RegisterQFXSkinTarget(frame, group)
     _G.QFXMinimapTools_SkinTargets[frame:GetName() or tostring(frame)] = frame
 end
 
-local ROUND_MINIMAP_BUTTON_BORDER = "Interface\\Minimap\\MiniMap-TrackingBorder"
-local ROUND_MINIMAP_BUTTON_HIGHLIGHT = "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight"
-
-
-
-local function TexturePath(texture)
-    if not texture or not texture.GetTexture then return nil end
-    local ok, tex = pcall(texture.GetTexture, texture)
-    if not ok then return nil end
-    if type(tex) == "string" then return tex:lower() end
-    return nil
-end
-
-local function LooksLikeNativeRoundButtonBorder(texture)
-    local path = TexturePath(texture)
-    if not path then return false end
-    if path:find("qfxminimaptools", 1, true) then return false end
-    if path:find("quickslot", 1, true) or path:find("buttonhilight%-square") then return false end
-    if path:find("trackingborder", 1, true) then return true end
-    if path:find("minimap", 1, true) and path:find("border", 1, true) then return true end
-    if path:find("queue", 1, true) and path:find("border", 1, true) then return true end
-    return false
-end
-
-local function FrameHasNativeRoundBorder(frame)
-    if not frame then return false end
-    local function CheckRegions(obj)
-        if not obj or not obj.GetRegions then return false end
-        for _, region in ipairs({obj:GetRegions()}) do
-            if region and region.IsShown and region:IsShown() and LooksLikeNativeRoundButtonBorder(region) then
-                local a = region.GetAlpha and region:GetAlpha() or 1
-                if a and a > 0 then return true end
-            end
-        end
-        return false
-    end
-    if CheckRegions(frame) then return true end
-    if frame.GetChildren then
-        for _, child in ipairs({frame:GetChildren()}) do
-            if CheckRegions(child) then return true end
-        end
-    end
-    return false
-end
-
-local function ApplyRoundMinimapButtonBorder(frame, color, show, preferNative)
+local function HideLegacyRoundBorder(frame)
     if not frame then return end
-    if show == false then
-        if frame.QFXRoundMinimapBorder then frame.QFXRoundMinimapBorder:Hide() end
-        if frame.QFXRoundMinimapHighlight then frame.QFXRoundMinimapHighlight:Hide() end
-        return
-    end
-
-    -- QueueStatusButton already owns a proper Blizzard round border on clients that
-    -- expose it. In that case do not add any QFX border; just leave the native art alone.
-    if preferNative and FrameHasNativeRoundBorder(frame) then
-        if frame.QFXRoundMinimapBorder then frame.QFXRoundMinimapBorder:Hide() end
-        if frame.QFXRoundMinimapHighlight then frame.QFXRoundMinimapHighlight:Hide() end
-        return
-    end
-
-    local r, g, b, a = 0.18, 0.18, 0.18, 1
-    if type(color) == "table" then r, g, b, a = color[1] or color.r or r, color[2] or color.g or g, color[3] or color.b or b, color[4] or color.a or a end
-
-    if not frame.QFXRoundMinimapBorder then
-        if InCombatLockdown and InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return end
-        frame.QFXRoundMinimapBorder = frame:CreateTexture(nil, "OVERLAY")
-        frame.QFXRoundMinimapBorder:SetTexture(ROUND_MINIMAP_BUTTON_BORDER)
-    end
-    local w = frame.GetWidth and frame:GetWidth() or 24
-    local h = frame.GetHeight and frame:GetHeight() or 24
-    local size = math.max(42, (math.max(w or 24, h or 24) or 24) + 20)
-    frame.QFXRoundMinimapBorder:ClearAllPoints()
-    frame.QFXRoundMinimapBorder:SetPoint("CENTER", frame, "CENTER", -1, 0)
-    frame.QFXRoundMinimapBorder:SetSize(size, size)
-    frame.QFXRoundMinimapBorder:SetVertexColor(r, g, b, a)
-    frame.QFXRoundMinimapBorder:Show()
-
-    if not frame.QFXRoundMinimapHighlight then
-        if InCombatLockdown and InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return end
-        frame.QFXRoundMinimapHighlight = frame:CreateTexture(nil, "HIGHLIGHT")
-        frame.QFXRoundMinimapHighlight:SetTexture(ROUND_MINIMAP_BUTTON_HIGHLIGHT)
-        frame.QFXRoundMinimapHighlight:SetBlendMode("ADD")
-    end
-    frame.QFXRoundMinimapHighlight:ClearAllPoints()
-    frame.QFXRoundMinimapHighlight:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    frame.QFXRoundMinimapHighlight:SetSize(math.max(28, size - 14), math.max(28, size - 14))
+    if frame.QFXRoundMinimapBorder then frame.QFXRoundMinimapBorder:Hide() end
+    if frame.QFXRoundMinimapHighlight then frame.QFXRoundMinimapHighlight:Hide() end
 end
 
 function QMT:ApplyNativeControlSkin()
-    -- Do not force action-button square borders onto native minimap controls.
-    -- Queue eye: prefer Blizzard's own round frame. Difficulty badge: use the same
-    -- LibDBIcon-style round minimap frame as a fallback because QFX draws the text itself.
-    -- The border style is intentionally unused here: both calls hide any leftover
-    -- QFX round border, so computing the external skin color first would be wasted work.
-    for _, q in ipairs(self.GetNativeQueueFrames and self:GetNativeQueueFrames() or {}) do
-        -- Queue eye stays as a pure eye glyph in the lower-right corner; do not add
-        -- a QFX round button frame around it.
-        ApplyRoundMinimapButtonBorder(q, nil, false, false)
+    -- These controls no longer receive QFX round borders. Keep hiding the old
+    -- textures so a session updated in place cannot retain stale artwork.
+    if self.GetNativeQueueFrames then
+        for _, q in ipairs(self:GetNativeQueueFrames()) do HideLegacyRoundBorder(q) end
     end
-
-    local diff = self.statFrames and self.statFrames.difficulty
-    if diff then
-        ApplyRoundMinimapButtonBorder(diff, nil, false, false)
-    end
+    HideLegacyRoundBorder(self.statFrames and self.statFrames.difficulty)
 end
 
 local function NormaliseBorderStyle(style)
@@ -3085,7 +3021,7 @@ function QMT:SetBorderPreset(key, noSave)
         end
     end
     self:ApplySquareBorderStyle()
-    self:RefreshBorderPresetControls()
+    if self.RefreshOptionsControlState then self:RefreshOptionsControlState() end
     return true
 end
 
@@ -3102,7 +3038,7 @@ function QMT:SetBorderColor(r, g, b, a, noSave, edgeFile, edgeSize)
         if edgeSize then self.db.minimap.borderSize = style.edgeSize end
     end
     self:ApplySquareBorderStyle()
-    self:RefreshBorderPresetControls()
+    if self.RefreshOptionsControlState then self:RefreshOptionsControlState() end
     return true
 end
 
@@ -3176,6 +3112,9 @@ function QMT:ApplySquareBorderStyle()
         end
         return
     end
+    -- Frame opacity scales the original skin/API alpha without changing its color.
+    -- Apply before the style cache check so the slider also works on a cache hit.
+    self.squareBorder:SetAlpha(db.borderOpacity / 100)
     local style = self:GetBorderStyle()
     local edgeSize = Clamp(tonumber(style.edgeSize or db.borderSize) or 1, 1, 12)
     local r, g, b, a = style.r or 0, style.g or 0, style.b or 0, style.a or 1
@@ -3232,25 +3171,6 @@ function QMT:ApplySquareBorderStyle()
     if self.ApplyNativeControlSkin then self:ApplyNativeControlSkin() end
     self.squareBorderStyleState = newState
 end
-
-function QMT:GetBorderPresetLabel(key)
-    key = key or (self.db and self.db.minimap and self.db.minimap.borderPreset) or "DARK"
-    local preset = self.borderPresets and self.borderPresets[key]
-    if preset and preset.label then return preset.label end
-    if key == "CUSTOM" or key == "RUNTIME" then return L.BORDER_CUSTOM end
-    return tostring(key or "")
-end
-
-function QMT:RefreshBorderPresetControls()
-    local f = self.optionsFrame
-    if not f then return end
-    local key = self.db and self.db.minimap and self.db.minimap.borderPreset or "DARK"
-    if self.runtimeBorderStyle then key = "RUNTIME" end
-    if f.borderPresetDropdown then
-        f.borderPresetDropdown:SetText(self:GetBorderPresetLabel(key))
-    end
-end
-
 
 -- ############################################################
 function QMT:ApplyMinimapSettings()

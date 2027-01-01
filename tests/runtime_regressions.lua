@@ -90,6 +90,7 @@ Minimap.GetRegions = noop
 GameTimeFrame = mockIndicator(true)
 ProfessionsCustomerOrdersFrame = mockIndicator(true)
 local icons = { calendar = mockIndicator(false), mail = mockIndicator(false), crafting = mockIndicator(false) }
+Q.indicatorButtons = icons
 Q.CreateIndicatorButton = function(_, key) return icons[key] end
 Q.ShowIndicatorIcon, Q.UpdateCalendarDate, Q.LayoutIndicatorColumn = noop, noop, noop
 Q.RequestSmartTopRightSnap = noop
@@ -142,6 +143,16 @@ firstTick()
 assert(everyMinute, "calendar needs a repeating ticker even with the clock hidden")
 everyMinute()
 assert(iconUpdates == 2)
+Q.db.display.system = true
+Q.db.minimap.enabled = false
+Q:RefreshStatUpdaterState()
+assert(not Q.systemTicker, "do not poll FPS/MS while enhancements are disabled")
+Q.db.minimap.enabled = true
+Q:RefreshStatUpdaterState()
+assert(Q.systemTicker and Q.systemTickerInterval == 5, "enhanced minimap owns the FPS/MS ticker")
+Q.db.display.system = false
+Q:RefreshStatUpdaterState()
+assert(not Q.systemTicker)
 
 local combat, airborne = false, false
 InCombatLockdown = function() return combat end

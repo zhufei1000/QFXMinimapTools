@@ -11,6 +11,32 @@ import uuid
 import zipfile
 
 DEFAULT_GAME_VERSIONS = ('12.1.7', '1.60.1')
+WIDGET_MEDIA = (
+    'circle-crisp', 'pill-crisp', 'slider-thumb-crisp', 'dropdown-chevron', 'close-x',
+    'addon-power', 'addon-fei', 'brand-extension-emblem', 'brand-watermark-v3',
+    'brand-sheen-mask', 'contact-qq', 'contact-discord', 'contact-github',
+)
+
+def add_widget_companion(root, version, interfaces, members):
+    config = root.name + '_Config'
+    folder = root.with_name(config)
+    toc_name = config + '.toc'
+    files = [toc_name, 'Libs/QFXWidgets.lua', *(f'Media/{name}.blp' for name in WIDGET_MEDIA)]
+    for name in files:
+        path = folder / name
+        if not path.is_file() or not path.stat().st_size:
+            raise SystemExit(f'Missing widget companion file: {config}/{name}')
+        members[f'{config}/{name}'] = path
+    toc = (folder / toc_name).read_text(encoding='utf-8-sig')
+    metadata = dict(re.findall(r'^## ([\w-]+):[ \t]*(.+)$', toc, re.M))
+    if (metadata.get('Version') != version or metadata.get('LoadOnDemand') != '1'
+            or metadata.get('Dependencies') != root.name
+            or set(re.findall(r'\d+', metadata.get('Interface', ''))) != interfaces):
+        raise SystemExit('Widget companion version, interfaces or load settings do not match')
+    scripts = [line.strip().replace('\\', '/') for line in toc.splitlines()
+               if line.strip() and not line.lstrip().startswith('#')]
+    if scripts != ['Libs/QFXWidgets.lua']:
+        raise SystemExit('Unexpected widget companion TOC contents')
 
 def build(args):
     root = Path(args.addon_root).resolve()
@@ -58,6 +84,7 @@ def build(args):
             member = addon + '/' + line.replace('\\', '/')
             if member not in members:
                 raise SystemExit('Missing TOC package member: ' + member)
+    add_widget_companion(root, version, declared, members)
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     package = output / f'{addon}_{version}.zip'

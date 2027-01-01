@@ -19,6 +19,7 @@ local defaults = {
         hideCompartment = true,
         borderSize = 1,
         borderEnabled = false,
+        borderOpacity = 75,
         borderPreset = "AUTO_SKIN",
         borderColor = {0.18, 0.18, 0.18, 1},
         borderEdgeFile = nil,
@@ -34,13 +35,13 @@ local defaults = {
         topBarStyle = "GRADIENT",
         topBarOpacity = 75,
         topBarDivider = true,
-        indicatorDirection = "DOWN",
+        indicatorDirection = "UP",
         indicatorAnchor = "Q",
         indicatorLayer = "OUTSIDE",
         indicatorSize = 16,
         indicatorSpacing = 4,
         indicatorWeight = 2,
-        indicatorColorMode = "CUSTOM",
+        indicatorColorMode = "CLASS",
         indicatorColor = {1, 1, 1},
     },
     bag = {
@@ -72,10 +73,7 @@ local defaults = {
         phaseID = true,
         difficulty = true,
         coordsDecimals = 1,
-        coordsInterval = 2.00,
         systemInterval = 5.00,
-        systemString = "%fps | %home",
-        timeInterval = 60.00,
         useRealmTime = false,
         use12Hour = false,
         showSubZone = true,
@@ -100,7 +98,6 @@ local function NormalizeCurrentDB(db)
     -- FRIZQT does not contain every locale's glyphs (notably Chinese zone names).
     -- Migrate the old built-in default while preserving genuinely custom fonts.
     if db.display.font == "Fonts\\FRIZQT__.TTF" then db.display.font = "AUTO" end
-    if tonumber(db.display.coordsInterval or 0) < 1.00 then db.display.coordsInterval = 1.00 end
 
     -- Removed live options. Existing SavedVariables may still contain them;
     -- ignore/delete them instead of carrying old-version migration branches.
@@ -111,13 +108,13 @@ local function NormalizeCurrentDB(db)
     db.minimap.square = true
     if db.minimap.indicatorDirection ~= "UP" and db.minimap.indicatorDirection ~= "DOWN"
         and db.minimap.indicatorDirection ~= "LEFT" and db.minimap.indicatorDirection ~= "RIGHT" then
-        db.minimap.indicatorDirection = "DOWN"
+        db.minimap.indicatorDirection = defaults.minimap.indicatorDirection
     end
     local anchor = db.minimap.indicatorAnchor
     if anchor ~= "Q" and anchor ~= "TOPLEFT" and anchor ~= "TOP" and anchor ~= "TOPRIGHT"
         and anchor ~= "LEFT" and anchor ~= "RIGHT" and anchor ~= "BOTTOMLEFT"
         and anchor ~= "BOTTOM" and anchor ~= "BOTTOMRIGHT" then
-        db.minimap.indicatorAnchor = "Q"
+        db.minimap.indicatorAnchor = defaults.minimap.indicatorAnchor
     end
     if db.minimap.indicatorLayer ~= "ON" and db.minimap.indicatorLayer ~= "OUTSIDE"
         and db.minimap.indicatorLayer ~= "INSIDE" then
@@ -131,7 +128,7 @@ local function NormalizeCurrentDB(db)
     db.minimap.indicatorSpacing = math.max(0, math.min(24, math.floor((tonumber(db.minimap.indicatorSpacing) or 4) + 0.5)))
     db.minimap.indicatorWeight = math.max(0, math.min(3, math.floor((tonumber(db.minimap.indicatorWeight) or 2) + 0.5)))
     if db.minimap.indicatorColorMode ~= "CLASS" and db.minimap.indicatorColorMode ~= "CUSTOM" then
-        db.minimap.indicatorColorMode = "CUSTOM"
+        db.minimap.indicatorColorMode = defaults.minimap.indicatorColorMode
     end
     local iconColor = type(db.minimap.indicatorColor) == "table" and db.minimap.indicatorColor or {}
     db.minimap.indicatorColor = {}
@@ -139,13 +136,12 @@ local function NormalizeCurrentDB(db)
         db.minimap.indicatorColor[i] = math.max(0, math.min(1, tonumber(iconColor[i]) or 1))
     end
     if type(db.minimap.borderEnabled) ~= "boolean" then db.minimap.borderEnabled = false end
+    db.minimap.borderOpacity = math.max(0, math.min(100, math.floor(db.minimap.borderOpacity + 0.5)))
     db.minimap.borderSize = math.max(1, math.min(12, tonumber(db.minimap.borderSize) or 1))
     -- Keep the user's feature choices across addon updates. Older builds reset
     -- flightCenter whenever the internal DB version changed, which could make the
     -- gathering restriction appear broken after updating the addon.
-    db.display.coordsInterval = math.max(2.00, tonumber(db.display.coordsInterval or 2) or 2)
     db.display.systemInterval = math.max(5.00, tonumber(db.display.systemInterval or 5) or 5)
-    db.display.timeInterval = math.max(60.00, tonumber(db.display.timeInterval or 60) or 60)
     if type(db.minimap.flightCenterOnlyGathering) ~= "boolean" then
         db.minimap.flightCenterOnlyGathering = true
     end
@@ -208,13 +204,10 @@ function QMT:LoadDB()
     if type(QFXMinimapToolsDB) ~= "table" then
         QFXMinimapToolsDB = DeepCopy(defaults)
     else
-        -- Older profiles can predate these switches. Keep their previous
-        -- implicit values without changing explicit preferences (including false).
+        -- Preserve the old icon size. Missing border settings use current defaults.
         local map = QFXMinimapToolsDB.minimap
-        if type(map) == "table" and next(map) then
-            if map.borderEnabled == nil then map.borderEnabled = true end
-            if map.borderSize == nil then map.borderSize = 3 end
-            if map.indicatorSize == nil then map.indicatorSize = 18 end
+        if type(map) == "table" and next(map) and map.indicatorSize == nil then
+            map.indicatorSize = 18
         end
         MergeDefaults(QFXMinimapToolsDB, defaults)
     end

@@ -1,0 +1,15 @@
+## Interface: 120005, 120007, 120100, 120105, 120107, 16001
+## Title: QFX Minimap Tools Settings
+## Title-zhCN: QFX 小地图工具设置
+## Title-zhTW: QFX 小地圖工具設定
+## Notes: On-demand settings widgets for QFX Minimap Tools.
+## Notes-zhCN: 为 QFX 小地图工具按需加载设置控件。
+## Notes-zhTW: 為 QFX 小地圖工具按需載入設定控制項。
+## Author: QFX / 群飞轩
+## Version: 1.0.79
+## LoadOnDemand: 1
+## Dependencies: QFXMinimapTools
+## IconTexture: Interface\AddOns\QFXMinimapTools\Media\QFXGoldQ
+## X-QFX-Provides-Widgets: 51
+
+Libs\QFXWidgets.lua
