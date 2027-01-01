@@ -6,7 +6,7 @@
 ## Notes-zhCN: 为 QFX 小地图工具按需加载设置控件。
 ## Notes-zhTW: 為 QFX 小地圖工具按需載入設定控制項。
 ## Author: QFX / 群飞轩
-## Version: 1.0.79
+## Version: 1.1.0
 ## LoadOnDemand: 1
 ## Dependencies: QFXMinimapTools
 ## IconTexture: Interface\AddOns\QFXMinimapTools\Media\QFXGoldQ

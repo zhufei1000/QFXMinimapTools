@@ -361,7 +361,7 @@ function QMT:BuildFactoryPage(W, page, key)
         Row({type = "toggle", text = L.SHOW_CPU_USAGE, tooltip = L.CPU_PROFILE_RELOAD,
             getValue = function() return self.IsCPUProfilerDisabled and self:IsCPUProfilerDisabled() or false end,
             setValue = function(v) if self.ApplyCPUProfilerSetting then self:ApplyCPUProfilerSetting(v, "user") end end})
-        local reset, h = W:ResetRow(parent, y, {buttons = {
+        local reset, h = W:ResetRow(parent, y, {width = 136, buttons = {
             {text = L.RESET, confirm = true, danger = true, confirmText = L.RESET_CONFIRM,
                 acceptText = L.RESET_ACCEPT, cancelText = L.CANCEL,
                 onReset = function() if not W:InCombatLocked() then self:ResetDefaults() end end},

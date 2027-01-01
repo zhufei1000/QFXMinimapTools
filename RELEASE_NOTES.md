@@ -1,23 +1,26 @@
-# QFXMinimapTools 1.0.79
+# QFXMinimapTools 1.1.0
 
-- Minimap enhancements now use a square map. Turn enhancements off to restore the original map. Existing settings are preserved.
-- Customize the top bar background, opacity and divider. New profiles start without a border.
-- Double chevrons replace the Q button. They use your class color by default and have a separate custom color setting.
-- Use native tracking clicks on Retail and WoW Forever, with a compatibility fallback. Improve combat and flight transitions.
-- Fix clipped calendar dates, the addon compartment toggle, native border restoration and interrupted button drags.
+- Bundle the QFXWidgets settings provider as an on-demand companion addon. Standalone installs now get the same settings UI as QFX UI, reuse a compatible shared factory, and no longer ship the legacy settings pages.
+- Add border opacity (default 75%), default new profiles to a 1px hidden border, and change minimap scaling to 0.01 steps.
+- Refresh the settings UI with native QFXWidgets controls, concise English labels, clearer hover feedback, and pixel-free numeric value boxes.
+- Improve minimap scaling and dragging so the map stays on screen, preserves its preferred center, and repairs old clipped positions.
+- Remove dead runtime paths, create optional utility and indicator frames lazily, and stop the FPS/latency ticker while enhancements are off.
+- Keep existing profiles and support Retail 12.1.7 and WoW Forever 1.60.1.
 
 简体中文
 
-- 启用增强后统一使用方形小地图，关闭增强可恢复原生地图。旧配置自动迁移，保留其他设置。
-- 顶部栏支持背景样式、透明度和分隔线设置。新用户默认无边框。
-- 收纳按钮改为双箭头，默认跟随职业色，可在「按钮收纳」中单独自定义颜色。
-- 正式服和无限服优先使用原生追踪菜单，保留兼容回退，优化战斗和飞行切换。
-- 修复日历日期被裁剪、暴雪插件菜单开关失效、原生边框恢复异常和收纳按钮拖动中断问题。
+- 内置按需加载的 QFXWidgets 51 设置模块，单独安装也能使用与群飞轩 UI 一致的设置界面；优先复用兼容的共享库，旧版设置界面已移除。
+- 新增边框透明度设置（默认 75%）；新配置默认关闭边框、边框大小 1px；小地图缩放步长调整为 0.01。
+- 设置页改用原生 QFXWidgets 控件，精简英语文案，优化双箭头和原生追踪图标的悬浮反馈，像素单位移至标题避免遮挡数值。
+- 修复小地图放大后超出屏幕的问题，缩放时保持中心位置，超出边界自动内移，并纠正已越界的旧配置。
+- 清理死代码和冗余路径，utility 文本与可选状态图标按需创建，关闭小地图增强后停止 FPS/延迟计时器。
+- 保留已有配置，继续支持正式服 12.1.7 与魔兽世界无限 1.60.1。
 
 繁體中文
 
-- 啟用增強後統一使用方形小地圖，關閉增強可還原原生地圖。自動轉換舊設定並保留其他偏好。
-- 頂部列可設定背景樣式、透明度及分隔線。新使用者預設不顯示邊框。
-- 收納按鈕改為雙箭頭，預設使用職業色，可在「按鈕收納」中單獨自訂顏色。
-- 正式服和無限服優先使用原生追蹤選單，保留相容模式，改善戰鬥及飛行切換。
-- 修正行事曆日期被裁切、暴雪插件選單開關失效、原生邊框還原異常及收納按鈕拖曳中斷問題。
+- 內建按需載入的 QFXWidgets 51 設定模組，單獨安裝也能使用與群飛軒 UI 一致的設定介面；優先複用相容的共享庫，舊版設定介面已移除。
+- 新增邊框透明度設定（預設 75%）；新設定預設關閉邊框、邊框大小 1px；小地圖縮放步長調整為 0.01。
+- 設定頁改用原生 QFXWidgets 控制項，精簡英語文案，改善雙箭頭與原生追蹤圖示的懸停回饋，像素單位移至標題避免遮擋數值。
+- 修正小地圖放大後超出螢幕的問題，縮放時保持中心位置，超出邊界自動內移，並修正已越界的舊設定。
+- 清理死程式碼與冗餘路徑，utility 文字與可選狀態圖示按需建立，關閉小地圖增強後停止 FPS/延遲計時器。
+- 保留既有設定，繼續支援正式服 12.1.7 與魔獸世界無限 1.60.1。

@@ -316,6 +316,28 @@ for _, page in pairs(f.pages) do
         end
     end
 end
+-- Button, segmented and dropdown text must fit its own control in every locale.
+local function checkTextFits(label, width, padding, kind)
+    assert(label:GetStringWidth() + padding <= width,
+        kind .. " text overflow: " .. label:GetText())
+end
+local function checkInteractiveText(node)
+    if node._qfx == "rowButton" and node._lbl then
+        checkTextFits(node._lbl, node:GetWidth(), 12, "button")
+    elseif node._qfx == "segmented" and node._fs then
+        checkTextFits(node._fs, node:GetWidth(), 12, "segmented")
+    elseif node._qfx == "resetRow" and node._buttons then
+        for _, button in ipairs(node._buttons) do
+            checkTextFits(button._label, button:GetWidth(), 12, "reset button")
+        end
+    end
+    if node._openMenu and node._label then
+        checkTextFits(node._label, node:GetWidth(), 28, "dropdown")
+    end
+    for _, child in ipairs(node.children or {}) do checkInteractiveText(child) end
+end
+for _, page in pairs(f.pages) do checkInteractiveText(page.content) end
+if launcher and launcher.activePage then checkInteractiveText(launcher.activePage.content) end
 local complete, missing = W:ValidateAddonWindow(f)
 assert(complete, table.concat(missing, ", "))
 assert(f.chrome.footer.version:GetText():find(version, 1, true))
